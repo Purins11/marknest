@@ -1,7 +1,11 @@
-import { MarkdownView, Notice, Platform, Plugin, TFile, type WorkspaceLeaf } from 'obsidian';
+import { getLanguage, MarkdownView, Notice, Platform, Plugin, TFile, type WorkspaceLeaf } from 'obsidian';
 import { NotebookHub } from './notebook/hub';
 import { NOTEBOOK_VIEW, NotebookView } from './notebook/view';
 import { ReadingSession, type Draft, type SessionHost } from './reader/session';
+import { MarknestSettingTab, readSettings, type MarknestSettings } from './settings';
+import { GoogleTranslator } from './translate/google';
+import { isLanguage, languages, targetFor } from './translate/languages';
+import type { TranslateHost } from './translate/types';
 import { newId } from './store/merge';
 import { mayNeedRepair } from './store/format';
 import { NoteStore } from './store/noteStore';
@@ -14,6 +18,7 @@ import type { Thought } from './store/types';
  * delete with undo.
  * Stage 2: notes on highlights, thoughts (on a highlight, a paragraph or the whole note), and the notebook
  * beside the note (on a phone, a button away).
+ * Stage 3: Translate, with Google Cloud Translation (the key in Obsidian's SecretStorage).
  */
 export default class MarknestPlugin extends Plugin {
   store!: NoteStore;
@@ -22,13 +27,34 @@ export default class MarknestPlugin extends Plugin {
   /** Markdown views that have the notebook button in their header, and the buttons (removed on unload). */
   private withAction = new WeakSet<MarkdownView>();
   private actions: HTMLElement[] = [];
+  settings!: MarknestSettings;
+  private google = new GoogleTranslator({
+    // Read from Obsidian's SecretStorage on every request; the settings hold only the secret's name.
+    apiKey: () => {
+      const id = this.settings.googleApiKeySecret;
+      return id ? this.app.secretStorage.getSecret(id) : null;
+    },
+  });
+  private translator: TranslateHost = {
+    translate: (text, from, to, signal) => this.google.translate(text, from, to, signal),
+    target: () => this.settings.translateTarget,
+    setTarget: (code) => {
+      if (!isLanguage(code)) return;
+      this.settings.translateTarget = code;
+      void this.saveSettings();
+    },
+    languages,
+  };
   private host: SessionHost = {
     openThought: (path, id, draft) => this.openThought(path, id, draft),
     openNotebook: (path, focusId) => void this.openNotebook(path, focusId),
     phone: Platform.isMobile,
+    translator: this.translator,
   };
 
   async onload(): Promise<void> {
+    this.settings = readSettings(await this.loadData(), targetFor(getLanguage()));
+    this.addSettingTab(new MarknestSettingTab(this.app, this, () => this.settings, () => this.saveSettings()));
     const fileAt = (path: string): TFile => {
       const f = this.app.vault.getAbstractFileByPath(path);
       if (!(f instanceof TFile)) throw new Error(`${path} isn't in the vault`);
@@ -193,7 +219,14 @@ export default class MarknestPlugin extends Plugin {
     this.sessions.clear();
     for (const el of this.actions) el.remove();
     this.actions = [];
+    this.google.clear();
     void this.store.flushAll();
+  }
+
+  /** data.json: the target language and the key's secret name, never the key. */
+  private async saveSettings(): Promise<void> {
+    const { translateTarget, googleApiKeySecret } = this.settings;
+    await this.saveData({ translateTarget, googleApiKeySecret });
   }
 
   /** Repairs every note whose block git left with conflict markers; `report`: says how many. */

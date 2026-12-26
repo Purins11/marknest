@@ -5,6 +5,7 @@ import { ReadingSession } from '../src/reader/session';
 import { parseNote } from '../src/store/format';
 import { NoteStore } from '../src/store/noteStore';
 import { asHighlight, asThought } from '../src/store/types';
+import { languages } from '../src/translate/languages';
 import { ARTICLE } from './sample';
 
 beforeAll(() => {
@@ -84,7 +85,13 @@ describe('ReadingSession in a reading view', () => {
       <div class="mod-footer"></div></div></div></div>`;
     document.body.appendChild(leaf);
     const readingEl = leaf.querySelector<HTMLElement>('.markdown-reading-view')!;
-    const host = { openThought: vi.fn(), openNotebook: vi.fn(), phone };
+    const translator = {
+      translate: vi.fn(async (text: string) => ({ text: `訳：${text}`, from: 'en' })),
+      target: () => 'ja',
+      setTarget: vi.fn(),
+      languages,
+    };
+    const host = { openThought: vi.fn(), openNotebook: vi.fn(), phone, translator };
     const session = new ReadingSession(store, { readingEl, uiParent: leaf }, host);
     await act(async () => {
       session.bind('walk.md');
@@ -333,6 +340,64 @@ describe('ReadingSession in a reading view', () => {
     sizer.insertBefore(head, sizer.querySelectorAll('.el-p')[1]);
     await t.settle();
     expect(t.session.places()!.sections).toEqual(['', 'Evening', 'Evening']);
+  });
+
+  it('Translate (L): the card in the menu’s place; Save translation: a yellow highlight and a translation on it', async () => {
+    const t = await setup();
+    await t.selectText(t.para(1), 'heron', 'move');
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'l', code: 'KeyL' });
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(screen.queryByRole('dialog', { name: 'Highlight actions' })).toBeNull();
+    expect(t.host.translator.translate).toHaveBeenCalledWith('heron did not move', null, 'ja', expect.anything());
+    expect(screen.getByLabelText('Translation in 日本語').textContent).toBe('訳：heron did not move');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save translation' }));
+    });
+    await t.settle();
+    expect(screen.queryByRole('dialog', { name: 'Translation' })).toBeNull();
+    const h = t.saved().map(asHighlight).find(Boolean)!;
+    const th = t.saved().map(asThought).find(Boolean)!;
+    expect(h).toMatchObject({ color: 'yellow', parts: [{ quote: 'heron did not move' }] });
+    expect(th).toMatchObject({ body: '訳：heron did not move', source: 'translation', on: h.id });
+    expect(t.host.openThought).toHaveBeenCalledWith('walk.md', th.id, { thoughtId: th.id, highlight: expect.objectContaining({ id: h.id }) });
+  });
+
+  it('Translate on a highlight: its text; the translation goes on that highlight; a press elsewhere closes the card', async () => {
+    const t = await setup();
+    await t.selectText(t.para(0), 'stones', 'backs');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Highlight green (2)' }));
+    });
+    await t.settle();
+    const h = t.saved().map(asHighlight).find(Boolean)!;
+    document.getSelection()!.removeAllRanges();
+    await act(async () => {
+      fireEvent.click(t.readingEl.querySelector('.el-p')!, { clientX: 30, clientY: 25 });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Translate/ }));
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(t.host.translator.translate).toHaveBeenLastCalledWith('stones showed their backs', null, 'ja', expect.anything());
+    fireEvent.pointerDown(t.readingEl);
+    expect(screen.queryByRole('dialog', { name: 'Translation' })).toBeNull();
+    // Again, and saved: on the same highlight, which stays as it was.
+    await act(async () => {
+      fireEvent.click(t.readingEl.querySelector('.el-p')!, { clientX: 30, clientY: 25 });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Translate/ }));
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save translation' }));
+    });
+    await t.settle();
+    expect(t.saved().map(asThought).find(Boolean)).toMatchObject({ on: h.id, source: 'translation' });
+    expect(t.saved().map(asHighlight).filter(Boolean)).toEqual([h]);
+    expect(t.host.openThought).toHaveBeenLastCalledWith('walk.md', expect.any(String), { thoughtId: expect.any(String) });
   });
 });
 

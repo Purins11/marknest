@@ -9,6 +9,8 @@ import { newId } from '../store/merge';
 import type { NoteStore } from '../store/noteStore';
 import type { Placed } from '../notebook/model';
 import { asHighlight, asThought, type Color, type Highlight, type StoredRecord, type Thought } from '../store/types';
+import { TranslationCard } from '../translate/TranslationCard';
+import type { TranslateHost } from '../translate/types';
 import { Popover } from './Popover';
 
 /** What a reading session needs from Obsidian's MarkdownView (the plugin passes the view itself). */
@@ -42,6 +44,8 @@ export interface SessionHost {
   openNotebook(path: string, focusId?: string): void;
   /** A phone: no "+" in the margin (no hover); the notebook is a button away. */
   phone?: boolean;
+  /** Translation (stage 3). None: no Translate in the menu. */
+  translator?: TranslateHost;
 }
 
 /** How many characters of a paragraph's opening a paragraph thought keeps to find it again. */
@@ -52,8 +56,12 @@ const MARK_GAP = 6;
 
 type PopoverState = { kind: 'new'; rect: DOMRect; range: Range } | { kind: 'existing'; id: string; rect: DOMRect };
 
+/** The translation card: what it translates, and what Save translation hangs the thought on. */
+type CardState = { rect: DOMRect; text: string; range: Range | null; id: string | null; seq: number };
+
 interface UiState {
   popover: PopoverState | null;
+  card: CardState | null;
   /** Highlights and thoughts in the note (the phone's notebook button shows it). */
   count: number;
 }
@@ -100,7 +108,8 @@ export class ReadingSession {
   private els = new Map<string, HTMLDivElement>();
   private fresh = new Map<string, number>();
   private hoverId: string | null = null;
-  private state: UiState = { popover: null, count: 0 };
+  private state: UiState = { popover: null, card: null, count: 0 };
+  private cardSeq = 0;
   /** The margin column: marks beside highlights and paragraphs with thoughts or notes, and the "+". */
   private marks: HTMLDivElement;
   private plus: HTMLButtonElement;
@@ -188,7 +197,10 @@ export class ReadingSession {
     const onScroll = () => this.repositionSoon();
     const onDocDown = (e: PointerEvent) => {
       const t = e.target;
-      if (!(t instanceof Node) || this.ui.contains(t) || el.contains(t)) return;
+      if (!(t instanceof Node)) return;
+      // The card closes on a press anywhere but on it (a new selection, a highlight, another pane).
+      if (this.state.card && !(t instanceof Element && t.closest('.mn-tc'))) this.closeCard();
+      if (this.ui.contains(t) || el.contains(t)) return;
       if (this.state.popover) this.closePopover(false);
     };
     el.addEventListener('mouseup', onMouseUp);
@@ -216,6 +228,7 @@ export class ReadingSession {
     this.unsubscribe = null;
     this.path = path;
     this.closePopover(false);
+    this.closeCard();
     this.clearPaint();
     if (!path) return;
     this.unsubscribe = this.store.subscribe(path, () => this.schedule());
@@ -653,12 +666,17 @@ export class ReadingSession {
 
   private repositionSoon(): void {
     const p = this.state.popover;
-    if (!p) return;
+    const c = this.state.card;
+    if (!p && !c) return;
     requestAnimationFrame(() => {
-      const q = this.state.popover;
-      if (q !== p) return;
-      const rect = p.kind === 'new' ? selectionRect(p.range) : this.boxRect(p.id);
-      if (rect) this.setUi({ ...this.state, popover: { ...p, rect } as PopoverState });
+      if (p && this.state.popover === p) {
+        const rect = p.kind === 'new' ? selectionRect(p.range) : this.boxRect(p.id);
+        if (rect) this.setUi({ ...this.state, popover: { ...p, rect } as PopoverState });
+      }
+      if (c && this.state.card === c) {
+        const rect = c.id ? this.boxRect(c.id) : c.range ? selectionRect(c.range) : null;
+        if (rect) this.setUi({ ...this.state, card: { ...c, rect } });
+      }
     });
   }
 
@@ -768,7 +786,7 @@ export class ReadingSession {
     this.host?.openThought(this.path, t.id, made.kind === 'created' ? { thoughtId: t.id, highlight: made.h } : { thoughtId: t.id });
   }
 
-  private newThought(place: { on?: string; at?: Thought['at'] }): Thought {
+  private newThought(place: { on?: string; at?: Thought['at']; body?: string; source?: string }): Thought {
     const now = nowIso();
     const t: Thought = { id: newId(), type: 'thought', body: '', ...place, createdAt: now, updatedAt: now };
     this.put(t);
@@ -817,6 +835,50 @@ export class ReadingSession {
     if (!this.state.popover) return false;
     this.thought();
     return true;
+  }
+
+  // ---- translation ----
+
+  /** Translate (L): the card takes the menu's place, over the same text. */
+  translate(): void {
+    const p = this.state.popover;
+    if (!p || !this.host?.translator) return;
+    const text = p.kind === 'new' ? p.range.toString() : (this.painted.get(p.id)?.h.parts.map((x) => x.quote).join('\n') ?? '');
+    if (!text.trim()) return;
+    const card: CardState = { rect: p.rect, text, range: p.kind === 'new' ? p.range.cloneRange() : null, id: p.kind === 'existing' ? p.id : null, seq: ++this.cardSeq };
+    this.closePopover(true);
+    this.setUi({ ...this.state, card });
+  }
+
+  /** Esc, ×, a press elsewhere: the card goes; the keyboard goes back to the note if the card had it. */
+  closeCard(): void {
+    if (!this.state.card) return;
+    const doc = this.view.readingEl.ownerDocument;
+    const hadFocus = !!doc.activeElement?.closest('.mn-tc');
+    this.setUi({ ...this.state, card: null });
+    if (hadFocus) this.view.readingEl.querySelector<HTMLElement>('.markdown-preview-view')?.focus({ preventScroll: true });
+  }
+
+  /**
+   * Save translation: a highlight on the text (the one clicked, or a new or merged one from the selection)
+   * with a thought on it whose text is the translation, marked as one, open in the notebook.
+   */
+  saveTranslation(translation: string): void {
+    const c = this.state.card;
+    if (!c || !this.path) return;
+    let made: { h: Highlight; kind: 'created' | 'updated' | 'merged' } | null = null;
+    if (c.id) {
+      const h = this.painted.get(c.id)?.h;
+      made = h ? { h, kind: 'updated' } : null;
+    } else if (c.range) made = this.fromSelection(c.range, {});
+    this.setUi({ ...this.state, card: null });
+    if (!made) return;
+    const t = this.newThought({ on: made.h.id, at: made.h.parts[0], body: translation, source: 'translation' });
+    this.host?.openThought(this.path, t.id, made.kind === 'created' ? { thoughtId: t.id, highlight: made.h } : { thoughtId: t.id });
+  }
+
+  get translator(): TranslateHost | null {
+    return this.host?.translator ?? null;
   }
 
   copy(): void {
@@ -924,9 +986,20 @@ function Overlay({ session }: { session: ReadingSession }) {
           onColor={(c) => session.color(c)}
           onNote={(text) => session.note(text)}
           onThought={() => session.thought()}
+          onTranslate={session.translator ? () => session.translate() : undefined}
           onCopy={() => session.copy()}
           onDelete={() => session.delete()}
           onClose={() => session.closePopover(true)}
+        />
+      )}
+      {ui.card && session.translator && (
+        <TranslationCard
+          key={ui.card.seq}
+          rect={ui.card.rect}
+          host={session.translator}
+          text={ui.card.text}
+          onSave={(t) => session.saveTranslation(t)}
+          onClose={() => session.closeCard()}
         />
       )}
       {/* Always mounted, so screen readers announce the text when it appears. */}

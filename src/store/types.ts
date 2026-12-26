@@ -67,6 +67,8 @@ export interface Thought extends StoredRecord {
   body: string;
   on?: string;
   at?: Part;
+  /** 'translation': a saved translation (Translate → Save translation), told apart from the reader's own. */
+  source?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -78,5 +80,9 @@ export function asThought(r: StoredRecord): Thought | null {
   if (typeof t.body !== 'string' || typeof t.createdAt !== 'string' || typeof t.updatedAt !== 'string') return null;
   if (t.on !== undefined && typeof t.on !== 'string') return null;
   if (t.at !== undefined && !isPart(t.at)) return null;
+  // A source written by a later version is kept as it is; only 'translation' means anything here.
+  if (t.source !== undefined && typeof t.source !== 'string') return null;
   return t;
 }
+
+export const isTranslation = (t: { source?: unknown }): boolean => t.source === 'translation';

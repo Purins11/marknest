@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isEditable, modChord, modHint } from '../lib/keys';
 import { useUndoToast } from '../lib/useUndoToast';
-import type { Highlight, Thought } from '../store/types';
+import { isTranslation, type Highlight, type Thought } from '../store/types';
 import { entryCount, type Entry, type Group } from './model';
 
 export const NEW_THOUGHT_PLACEHOLDER = 'Write a thought — Esc when done';
@@ -235,17 +235,23 @@ function ThoughtEntry({
   const { ref, pulse } = useFocusScroll(focus, focusSeq);
   // A thought on a paragraph (or on a highlight deleted since) says where it is: its opening words.
   const where = !anchor && t.at ? `“${t.at.quote}${t.at.after ? '…' : ''}”` : null;
+  // A saved translation is called one, as in Readside, and its text is quieter than the reader's own.
+  const word = isTranslation(t) ? 'Translation' : 'Thought';
   return (
-    <li ref={ref} className={cx('mn-nb-entry mn-nb-thought', anchor && 'is-anchored', (isNew || pulse) && 'is-pulse')} data-thought-id={t.id}>
+    <li
+      ref={ref}
+      className={cx('mn-nb-entry mn-nb-thought', anchor && 'is-anchored', isTranslation(t) && 'is-translation', (isNew || pulse) && 'is-pulse')}
+      data-thought-id={t.id}
+    >
       <div className="mn-nb-thought-bar">
         {placed ? (
           <button type="button" className="mn-nb-thought-head" title="Go to this thought in the text" onClick={() => actions.navigate(t.id)}>
-            Thought
+            {word}
             {where && <span className="mn-nb-where">{where}</span>}
           </button>
         ) : (
           <span className="mn-nb-thought-head">
-            Thought
+            {word}
             {where && <span className="mn-nb-where">{where}</span>}
           </span>
         )}

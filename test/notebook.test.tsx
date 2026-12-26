@@ -200,4 +200,15 @@ describe('NotebookPanel', () => {
     expect(asThought(thought('x', 1, { at: P('abc') }, 'b'))).not.toBeNull();
     expect(asThought({ ...thought('x', 1), at: { quote: 1 } as never })).toBeNull();
   });
+
+  it('a saved translation is called one', () => {
+    const h = highlight('h9', 'heron', 1) as Highlight;
+    const tr = { ...thought('tr', 2, { on: 'h9', at: h.parts[0] }, 'サギ'), source: 'translation' };
+    const groups = notebookGroups({ highlights: [h], thoughts: [tr], place: new Map([['h9', { block: 1, start: 0 }], ['tr', { block: 1, start: 0 }]]), sections: ['', ''] });
+    render(<NotebookPanel title="walk" groups={groups} placesKnown focusId={null} focusSeq={0} fresh={new Set()} drafts={new Set()} phone={false} actions={{ navigate: vi.fn(), setBody: vi.fn(), done: vi.fn(() => null), deleteThought: vi.fn(() => vi.fn()), deleteHighlight: vi.fn(() => vi.fn()), addGeneral: vi.fn(), renderMarkdown: (el, md) => { el.textContent = md; } }} />);
+    const entry = document.querySelector('[data-thought-id="tr"]')!;
+    expect(entry.classList.contains('is-translation')).toBe(true);
+    expect(within(entry as HTMLElement).getByRole('button', { name: /^Translation/ })).toBeTruthy();
+  });
 });
+
