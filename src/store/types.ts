@@ -55,3 +55,28 @@ export function asHighlight(r: StoredRecord): Highlight | null {
   if (h.note !== null && typeof h.note !== 'string') return null;
   return h;
 }
+
+/**
+ * A thought: a Markdown memo (Readside's Thought). It hangs off a highlight (`on`), or sits at a place in
+ * the text (`at`: a paragraph's opening words), or belongs to the whole note (neither: a general thought).
+ * One on a highlight also keeps that highlight's place in `at`, so it stays in its place if the highlight
+ * is deleted.
+ */
+export interface Thought extends StoredRecord {
+  type: 'thought';
+  body: string;
+  on?: string;
+  at?: Part;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** The record as a thought that can be shown, or null (deleted, another type, or malformed). */
+export function asThought(r: StoredRecord): Thought | null {
+  if (r.deleted || r.type !== 'thought') return null;
+  const t = r as Thought;
+  if (typeof t.body !== 'string' || typeof t.createdAt !== 'string' || typeof t.updatedAt !== 'string') return null;
+  if (t.on !== undefined && typeof t.on !== 'string') return null;
+  if (t.at !== undefined && !isPart(t.at)) return null;
+  return t;
+}

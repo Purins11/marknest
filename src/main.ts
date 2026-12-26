@@ -1,16 +1,32 @@
-import { MarkdownView, Notice, Plugin, TFile, type WorkspaceLeaf } from 'obsidian';
-import { ReadingSession } from './reader/session';
+import { MarkdownView, Notice, Platform, Plugin, TFile, type WorkspaceLeaf } from 'obsidian';
+import { NotebookHub } from './notebook/hub';
+import { NOTEBOOK_VIEW, NotebookView } from './notebook/view';
+import { ReadingSession, type Draft, type SessionHost } from './reader/session';
+import { newId } from './store/merge';
 import { mayNeedRepair } from './store/format';
 import { NoteStore } from './store/noteStore';
+import type { Thought } from './store/types';
 
 /**
- * Marknest: Readside-style highlights in ordinary Markdown notes, kept in a block at the end of each note.
+ * Marknest: Readside-style highlights and thoughts in ordinary Markdown notes, kept in a block at the end
+ * of each note.
  * Stage 1: the block (written, read, merged), and highlighting in the reading view: five colours, copy,
  * delete with undo.
+ * Stage 2: notes on highlights, thoughts (on a highlight, a paragraph or the whole note), and the notebook
+ * beside the note (on a phone, a button away).
  */
 export default class MarknestPlugin extends Plugin {
   store!: NoteStore;
   private sessions = new Map<WorkspaceLeaf, ReadingSession>();
+  private hub = new NotebookHub();
+  /** Markdown views that have the notebook button in their header, and the buttons (removed on unload). */
+  private withAction = new WeakSet<MarkdownView>();
+  private actions: HTMLElement[] = [];
+  private host: SessionHost = {
+    openThought: (path, id, draft) => this.openThought(path, id, draft),
+    openNotebook: (path, focusId) => void this.openNotebook(path, focusId),
+    phone: Platform.isMobile,
+  };
 
   async onload(): Promise<void> {
     const fileAt = (path: string): TFile => {
@@ -27,10 +43,49 @@ export default class MarknestPlugin extends Plugin {
       now: () => new Date(),
     });
 
+    this.registerView(
+      NOTEBOOK_VIEW,
+      (leaf) =>
+        new NotebookView(leaf, {
+          app: this.app,
+          store: this.store,
+          hub: this.hub,
+          phone: Platform.isMobile,
+          session: (path) => this.sessionFor(path),
+          navigate: (path, id) => this.navigate(path, id),
+          addGeneral: (path) => this.addGeneralThought(path),
+          back: () => this.app.workspace.rightSplit.collapse(),
+          toText: (path) => this.focusNote(path),
+        }),
+    );
+
     this.app.workspace.onLayoutReady(() => this.syncViews());
     this.registerEvent(this.app.workspace.on('layout-change', () => this.syncViews()));
     this.registerEvent(this.app.workspace.on('file-open', () => this.syncViews()));
     this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.syncViews()));
+
+    this.addCommand({
+      id: 'open-notebook',
+      name: 'Open notebook',
+      callback: () => void this.openNotebook(this.hub.get().path ?? this.app.workspace.getActiveFile()?.path ?? null),
+    });
+    this.addCommand({
+      id: 'new-thought',
+      name: 'New thought',
+      checkCallback: (checking) => {
+        const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+        const path = view?.file?.path;
+        if (!view || !path) return false;
+        if (checking) return true;
+        const s = this.sessions.get(view.leaf);
+        // The selection (with its menu open): a thought on it. Otherwise the paragraph at the reading line,
+        // in a reading view; a general thought when the note is being edited.
+        if (s && view.getMode() === 'preview') {
+          if (!s.thoughtFromMenu()) s.addThoughtHere();
+        } else this.addGeneralThought(path);
+        return true;
+      },
+    });
     // A reading view that renders (a note opened, a mode switched, a section scrolled into view): repaint.
     this.registerMarkdownPostProcessor((_el, ctx) => {
       for (const s of this.sessions.values()) if (s.boundPath === ctx.sourcePath) s.schedule();
@@ -60,14 +115,84 @@ export default class MarknestPlugin extends Plugin {
       this.app.vault.on('rename', (f, oldPath) => {
         if (!(f instanceof TFile)) return;
         this.store.rename(oldPath, f.path);
+        this.hub.renamed(oldPath, f.path);
         this.syncViews();
       }),
     );
+    this.registerEvent(
+      this.app.vault.on('delete', (f) => {
+        if (f.path === this.hub.get().path) this.hub.showNote(null);
+      }),
+    );
+  }
+
+  // ---- the notebook ----
+
+  /** The reading session showing this note: the one in focus, or any. */
+  private sessionFor(path: string): ReadingSession | null {
+    const active = this.app.workspace.getActiveViewOfType(MarkdownView);
+    const mine = active ? this.sessions.get(active.leaf) : undefined;
+    if (mine?.boundPath === path) return mine;
+    for (const [leaf, s] of this.sessions) {
+      if (s.boundPath === path && leaf.view instanceof MarkdownView && leaf.view.getMode() === 'preview') return s;
+    }
+    for (const s of this.sessions.values()) if (s.boundPath === path) return s;
+    return null;
+  }
+
+  /** The notebook beside the note (opened if closed; on a phone, its drawer), at this entry if given. */
+  private async openNotebook(path: string | null, focusId?: string): Promise<void> {
+    if (path) this.hub.showNote(path);
+    let leaf: WorkspaceLeaf | null = this.app.workspace.getLeavesOfType(NOTEBOOK_VIEW)[0] ?? null;
+    if (!leaf) {
+      leaf = this.app.workspace.getRightLeaf(false);
+      if (!leaf) return;
+      await leaf.setViewState({ type: NOTEBOOK_VIEW, active: false });
+    }
+    await this.app.workspace.revealLeaf(leaf);
+    if (focusId) this.hub.focus(focusId);
+  }
+
+  private openThought(path: string, _id: string, draft: Draft): void {
+    this.hub.opened(path, draft);
+    void this.openNotebook(path);
+  }
+
+  /** A thought on the whole note, made from the notebook or a command (no reading view needed). */
+  private addGeneralThought(path: string): void {
+    const now = new Date().toISOString();
+    const t: Thought = { id: newId(), type: 'thought', body: '', createdAt: now, updatedAt: now };
+    void this.store.load(path).then(() => {
+      this.store.put(path, t);
+      this.openThought(path, t.id, { thoughtId: t.id });
+    });
+  }
+
+  /** From the notebook to the text: the note's reading view, scrolled to the entry (it flashes once). */
+  private navigate(path: string, id: string): void {
+    const s = this.sessionFor(path);
+    if (!s) return;
+    if (Platform.isMobile) this.app.workspace.rightSplit.collapse();
+    for (const [leaf, x] of this.sessions) if (x === s) this.app.workspace.setActiveLeaf(leaf, { focus: !Platform.isMobile });
+    // After the drawer has closed (the text's size is final).
+    setTimeout(() => s.reveal(id), Platform.isMobile ? 250 : 0);
+  }
+
+  /** Esc in the notebook: the keyboard back to the note. */
+  private focusNote(path: string): void {
+    for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
+      if (leaf.view instanceof MarkdownView && leaf.view.file?.path === path) {
+        this.app.workspace.setActiveLeaf(leaf, { focus: true });
+        return;
+      }
+    }
   }
 
   onunload(): void {
     for (const s of this.sessions.values()) s.destroy();
     this.sessions.clear();
+    for (const el of this.actions) el.remove();
+    this.actions = [];
     void this.store.flushAll();
   }
 
@@ -93,8 +218,11 @@ export default class MarknestPlugin extends Plugin {
     return false;
   }
 
-  /** One session per Markdown leaf, bound to the note it shows. */
+  /** One session per Markdown leaf, bound to the note it shows; the notebook follows the note in focus. */
   private syncViews(): void {
+    // The note in focus; with the notebook (or another side panel) in focus, the last note that was.
+    const shown = this.app.workspace.getActiveViewOfType(MarkdownView)?.file ?? this.app.workspace.getActiveFile();
+    if (shown?.extension === 'md') this.hub.showNote(shown.path);
     const live = new Set<WorkspaceLeaf>();
     for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
       const view = leaf.view;
@@ -108,8 +236,24 @@ export default class MarknestPlugin extends Plugin {
         s = undefined;
       }
       if (!s) {
-        s = new ReadingSession(this.store, { readingEl, uiParent: view.containerEl, sections: () => renderedSections(view) });
+        s = new ReadingSession(
+          this.store,
+          {
+            readingEl,
+            uiParent: view.containerEl,
+            sections: () => renderedSections(view)?.map((x) => x.el) ?? null,
+            scrollToSection: (el) => {
+              const line = renderedSections(view)?.find((x) => x.el === el)?.line;
+              if (line !== undefined) view.previewMode.applyScroll(line);
+            },
+          },
+          this.host,
+        );
         this.sessions.set(leaf, s);
+      }
+      if (!this.withAction.has(view)) {
+        this.withAction.add(view);
+        this.actions.push(view.addAction('notebook-pen', 'Marknest notebook', () => void this.openNotebook(view.file?.path ?? null)));
       }
       const path = view.file?.extension === 'md' ? view.file.path : null;
       s.bind(path);
@@ -121,6 +265,8 @@ export default class MarknestPlugin extends Plugin {
         this.sessions.delete(leaf);
       }
     }
+    // A reading view opened or closed: the notebook knows (or no longer knows) where its entries are.
+    this.hub.touch();
   }
 }
 
@@ -128,10 +274,10 @@ export default class MarknestPlugin extends Plugin {
  * The note's rendered sections, also those Obsidian keeps out of the page in a long note. Not in Obsidian's
  * published API (MarkdownPreviewView.renderer.sections): when it is missing, the page's sections are used.
  */
-function renderedSections(view: MarkdownView): Element[] | null {
-  const sections = (view.previewMode as unknown as { renderer?: { sections?: { el?: unknown; rendered?: unknown }[] } }).renderer?.sections;
+function renderedSections(view: MarkdownView): { el: Element; line: number | undefined }[] | null {
+  const sections = (view.previewMode as unknown as { renderer?: { sections?: { el?: unknown; start?: { line?: unknown } }[] } }).renderer?.sections;
   if (!Array.isArray(sections) || sections.length === 0) return null;
-  const els = sections.map((s) => s.el);
   // Duck-typed: a section of a note in a pop-out window is an Element of that window, not of this one.
-  return els.every((el): el is Element => typeof (el as Element | null)?.matches === 'function') ? els : null;
+  if (!sections.every((s) => typeof (s.el as Element | null)?.matches === 'function')) return null;
+  return sections.map((s) => ({ el: s.el as Element, line: typeof s.start?.line === 'number' ? s.start.line : undefined }));
 }

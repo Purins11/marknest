@@ -1,0 +1,420 @@
+// Adapted from Readside (https://github.com/bilskyi/obsidian-readside), src/features/notebook/NotebookPanel.tsx.
+// Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { isEditable, modChord, modHint } from '../lib/keys';
+import { useUndoToast } from '../lib/useUndoToast';
+import type { Highlight, Thought } from '../store/types';
+import { entryCount, type Entry, type Group } from './model';
+
+export const NEW_THOUGHT_PLACEHOLDER = 'Write a thought — Esc when done';
+
+export interface NotebookActions {
+  /** Goes to a highlight or thought in the text. */
+  navigate(id: string): void;
+  setBody(t: Thought, body: string): void;
+  /** Its editor lost focus: an empty new thought removes itself (the undo is returned then). */
+  done(t: Thought): (() => void) | null;
+  deleteThought(t: Thought): () => void;
+  deleteHighlight(h: Highlight): () => void;
+  /** A thought on the paragraph at the reading line. None: the note is not in a reading view. */
+  addHere?: () => void;
+  addGeneral(): void;
+  /** A phone: back to the text. */
+  back?: () => void;
+  /** Esc in an editor: the keyboard goes back to the text. */
+  escape?: () => void;
+  renderMarkdown(el: HTMLElement, markdown: string): void;
+}
+
+export interface NotebookProps {
+  /** The note shown (its name); null when no note is open. */
+  title: string | null;
+  groups: readonly Group[];
+  /** The note is in a reading view: entries are in reading order and can be gone to. */
+  placesKnown: boolean;
+  /** An entry to bring into view (a new thought: its editor gets focus); `focusSeq` changes on every request. */
+  focusId: string | null;
+  focusSeq: number;
+  /** Thoughts made moments ago (they pulse once) and new thoughts that remove themselves if left empty. */
+  fresh: ReadonlySet<string>;
+  drafts: ReadonlySet<string>;
+  phone: boolean;
+  actions: NotebookActions;
+}
+
+type ToastValue = { label: string; undo: () => void };
+
+const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
+
+export function NotebookPanel({ title, groups, placesKnown, focusId, focusSeq, fresh, drafts, phone, actions }: NotebookProps) {
+  const toast = useUndoToast<ToastValue>();
+  const count = entryCount(groups);
+  const show = toast.show;
+
+  // ⌘Z / Ctrl+Z while the toast shows (not in a text field, which keeps its own undo).
+  const value = toast.value;
+  const dismiss = toast.dismiss;
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!value) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isEditable(e.target) || !modChord(e) || e.key.toLowerCase() !== 'z') return;
+      if (!(e.target instanceof Node) || !rootRef.current?.contains(e.target)) return;
+      e.preventDefault();
+      value.undo();
+      dismiss();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [value, dismiss]);
+
+  return (
+    <div className="mn-notebook" ref={rootRef}>
+      <header className="mn-nb-bar">
+        {phone && actions.back && (
+          <button type="button" className="mn-nb-back" onClick={actions.back} aria-label="Back to the text">
+            ‹ Text
+          </button>
+        )}
+        <h2 className="mn-nb-title">Notebook</h2>
+        {title && <span className="mn-nb-count">{count === 1 ? '1 entry' : `${count} entries`}</span>}
+        {title && (
+          <span className="mn-nb-adds">
+            <button
+              type="button"
+              className="mn-nb-add"
+              disabled={!actions.addHere}
+              title={actions.addHere ? 'A thought on the paragraph at the top of the text' : 'Open the note in reading view first'}
+              onClick={actions.addHere}
+            >
+              + Here
+            </button>
+            <button type="button" className="mn-nb-add" title="A thought on the whole note" onClick={actions.addGeneral}>
+              + General
+            </button>
+          </span>
+        )}
+      </header>
+      {title && <p className="mn-nb-note-name">{title}</p>}
+      <div className="mn-nb-scroll">
+        {!title ? (
+          <p className="mn-nb-empty">Open a note to see its highlights and thoughts.</p>
+        ) : count === 0 ? (
+          <p className="mn-nb-empty">
+            {phone
+              ? 'Highlights and thoughts for this note appear here. Select text and tap a colour or Thought, or tap + Here, to add one.'
+              : 'Highlights and thoughts for this note appear here. Select text and press T, or click + beside a paragraph, to add a thought.'}
+          </p>
+        ) : (
+          <>
+            {!placesKnown && <p className="mn-nb-hint">Open the note in reading view to see these in reading order.</p>}
+            {groups.map((g) => (
+              <section key={g.key} className="mn-nb-group">
+                {g.label && <h3 className="mn-nb-group-label">{g.label}</h3>}
+                <ul className="mn-nb-entries">
+                  {g.entries.map((e) =>
+                    e.kind === 'highlight' ? (
+                      <HighlightEntry key={e.h.id} entry={e} actions={actions} onUndoable={show} focus={focusId === e.h.id} focusSeq={focusSeq} />
+                    ) : (
+                      <ThoughtEntry
+                        key={e.t.id}
+                        entry={e}
+                        actions={actions}
+                        onUndoable={show}
+                        focus={focusId === e.t.id}
+                        focusSeq={focusSeq}
+                        isNew={fresh.has(e.t.id)}
+                        isDraft={drafts.has(e.t.id)}
+                      />
+                    ),
+                  )}
+                </ul>
+              </section>
+            ))}
+          </>
+        )}
+      </div>
+      {/* Always mounted, so screen readers announce the text when it appears. */}
+      <div className="mn-nb-toasts" role="status">
+        {toast.value && (
+          <p
+            className="mn-toast mn-toast-undo"
+            onMouseEnter={() => toast.hold('hover', true)}
+            onMouseLeave={() => toast.hold('hover', false)}
+            onFocus={() => toast.hold('focus', true)}
+            onBlur={() => toast.hold('focus', false)}
+          >
+            {toast.value.label}
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              className="mn-toast-undo-btn"
+              onClick={() => {
+                toast.value?.undo();
+                toast.dismiss();
+              }}
+            >
+              Undo
+              <span className="mn-key-hint" aria-hidden="true">
+                ({modHint('Z')})
+              </span>
+            </button>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Scrolls an entry into view when it is asked for (a mark in the margin, a new thought); it pulses once. */
+function useFocusScroll(focus: boolean, focusSeq: number) {
+  const ref = useRef<HTMLLIElement>(null);
+  const [pulse, setPulse] = useState(false);
+  useEffect(() => {
+    if (!focus) return;
+    ref.current?.scrollIntoView?.({ block: 'nearest' });
+    setPulse(true);
+    const t = setTimeout(() => setPulse(false), 1600);
+    return () => clearTimeout(t);
+  }, [focus, focusSeq]);
+  return { ref, pulse };
+}
+
+function HighlightEntry({
+  entry,
+  actions,
+  onUndoable,
+  focus,
+  focusSeq,
+}: {
+  entry: Extract<Entry, { kind: 'highlight' }>;
+  actions: NotebookActions;
+  onUndoable: (v: ToastValue) => void;
+  focus: boolean;
+  focusSeq: number;
+}) {
+  const { h, placed } = entry;
+  const { ref, pulse } = useFocusScroll(focus, focusSeq);
+  const quote = h.parts.map((p) => p.quote).join(' … ');
+  return (
+    <li ref={ref} className={cx('mn-nb-entry mn-nb-highlight', `mn-nb-color-${h.color}`, pulse && 'is-pulse')}>
+      {placed ? (
+        <button type="button" className="mn-nb-quote" title="Go to this highlight" onClick={() => actions.navigate(h.id)}>
+          {quote}
+        </button>
+      ) : (
+        <div className="mn-nb-quote">{quote}</div>
+      )}
+      {h.note?.trim() && <p className="mn-nb-note">{h.note}</p>}
+      <EntryMenu
+        label={h.note?.trim() ? 'Actions for this note' : 'Actions for this highlight'}
+        items={[{ label: 'Delete Highlight', danger: true, onSelect: () => onUndoable({ label: 'Highlight deleted', undo: actions.deleteHighlight(h) }) }]}
+      />
+    </li>
+  );
+}
+
+function ThoughtEntry({
+  entry,
+  actions,
+  onUndoable,
+  focus,
+  focusSeq,
+  isNew,
+  isDraft,
+}: {
+  entry: Extract<Entry, { kind: 'thought' }>;
+  actions: NotebookActions;
+  onUndoable: (v: ToastValue) => void;
+  focus: boolean;
+  focusSeq: number;
+  isNew: boolean;
+  isDraft: boolean;
+}) {
+  const { t, anchor, placed } = entry;
+  const { ref, pulse } = useFocusScroll(focus, focusSeq);
+  // A thought on a paragraph (or on a highlight deleted since) says where it is: its opening words.
+  const where = !anchor && t.at ? `“${t.at.quote}${t.at.after ? '…' : ''}”` : null;
+  return (
+    <li ref={ref} className={cx('mn-nb-entry mn-nb-thought', anchor && 'is-anchored', (isNew || pulse) && 'is-pulse')} data-thought-id={t.id}>
+      <div className="mn-nb-thought-bar">
+        {placed ? (
+          <button type="button" className="mn-nb-thought-head" title="Go to this thought in the text" onClick={() => actions.navigate(t.id)}>
+            Thought
+            {where && <span className="mn-nb-where">{where}</span>}
+          </button>
+        ) : (
+          <span className="mn-nb-thought-head">
+            Thought
+            {where && <span className="mn-nb-where">{where}</span>}
+          </span>
+        )}
+        <EntryMenu
+          label="Actions for this thought"
+          items={[{ label: 'Delete Thought', danger: true, onSelect: () => onUndoable({ label: 'Thought deleted', undo: actions.deleteThought(t) }) }]}
+        />
+      </div>
+      <ThoughtEditor
+        thought={t}
+        autoFocus={focus}
+        focusSeq={focusSeq}
+        placeholder={isDraft ? NEW_THOUGHT_PLACEHOLDER : 'Write a thought'}
+        actions={actions}
+        onRemoved={(undo) => onUndoable({ label: 'Empty thought removed', undo })}
+      />
+    </li>
+  );
+}
+
+/**
+ * A thought's text: its Markdown shown rendered, and a plain text field while it is written (a click on
+ * the rendered text, or a new thought). It is saved as it is typed. Esc ends the writing.
+ */
+function ThoughtEditor({
+  thought,
+  autoFocus,
+  focusSeq,
+  placeholder,
+  actions,
+  onRemoved,
+}: {
+  thought: Thought;
+  autoFocus: boolean;
+  focusSeq: number;
+  placeholder: string;
+  actions: NotebookActions;
+  onRemoved: (undo: () => void) => void;
+}) {
+  const [editing, setEditing] = useState(autoFocus || thought.body.trim() === '');
+  const [text, setText] = useState(thought.body);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const preview = useRef<HTMLDivElement>(null);
+
+  // Changed elsewhere (the other device, through git) while not being written here: shown as it is now.
+  // Only a change of the stored text counts: not the end of writing here (whose text is the newest).
+  const seen = useRef(thought.body);
+  useEffect(() => {
+    if (thought.body === seen.current) return;
+    seen.current = thought.body;
+    if (!editing) setText(thought.body);
+  }, [thought.body, editing]);
+
+  useEffect(() => {
+    if (!autoFocus) return;
+    setEditing(true);
+    requestAnimationFrame(() => area.current?.focus());
+  }, [autoFocus, focusSeq]);
+
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text, editing]);
+
+  useEffect(() => {
+    const el = preview.current;
+    if (!el || editing) return;
+    el.replaceChildren();
+    actions.renderMarkdown(el, text);
+  }, [text, editing, actions]);
+
+  if (!editing) {
+    return (
+      <div
+        ref={preview}
+        className="mn-nb-preview markdown-rendered"
+        role="button"
+        tabIndex={0}
+        aria-label="Edit this thought"
+        onClick={(e) => {
+          // A link in the thought is followed, not edited.
+          if (e.target instanceof Element && e.target.closest('a')) return;
+          setEditing(true);
+          requestAnimationFrame(() => area.current?.focus());
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            setEditing(true);
+            requestAnimationFrame(() => area.current?.focus());
+          }
+        }}
+      />
+    );
+  }
+  return (
+    <textarea
+      ref={area}
+      className="mn-nb-editor"
+      aria-label="Thought"
+      rows={2}
+      value={text}
+      placeholder={placeholder}
+      onChange={(e) => {
+        setText(e.target.value);
+        actions.setBody(thought, e.target.value);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          area.current?.blur();
+          actions.escape?.();
+        }
+      }}
+      onBlur={() => {
+        if (text.trim() !== '') setEditing(false);
+        const undo = actions.done(thought);
+        if (undo) onRemoved(undo);
+      }}
+    />
+  );
+}
+
+/** The ⋯ button and its small menu (as in Readside's notebook entries). */
+function EntryMenu({ label, items }: { label: string; items: { label: string; danger?: boolean; onSelect: () => void }[] }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const doc = wrap.current?.ownerDocument ?? document;
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target instanceof Node) || !wrap.current?.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    doc.addEventListener('pointerdown', onDown, true);
+    doc.addEventListener('keydown', onKey, true);
+    return () => {
+      doc.removeEventListener('pointerdown', onDown, true);
+      doc.removeEventListener('keydown', onKey, true);
+    };
+  }, [open]);
+  return (
+    <span className="mn-nb-menu-wrap" ref={wrap}>
+      <button type="button" className="mn-nb-menu-btn" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        ⋯
+      </button>
+      {open && (
+        <span className="mn-nb-menu" role="menu">
+          {items.map((it) => (
+            <button
+              key={it.label}
+              type="button"
+              role="menuitem"
+              className={cx('mn-nb-menu-item', it.danger && 'danger')}
+              onClick={() => {
+                setOpen(false);
+                it.onSelect();
+              }}
+            >
+              {it.label}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}

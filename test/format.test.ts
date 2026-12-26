@@ -183,3 +183,20 @@ describe('marker-like lines in the note text', () => {
     expect(parseNote(out).blocked).toBe(BLOCKED_CONFLICT);
   });
 });
+
+describe('thoughts (free text) in the block', () => {
+  it('any text round-trips, one line per record, and cannot end the comment or look like a git conflict', () => {
+    const body = 'First line.\n%%\nNot the end of the block.\n<<<<<<< HEAD\n=======\n>>>>>>> phone\n\u2028 **bold** and [[a link]] and #tag\n';
+    const t = { id: 'tt', type: 'thought', body, at: { quote: 'The river', before: '', after: ' was low' }, createdAt: ISO(1), updatedAt: ISO(1) };
+    const text = writeNote(parseNote(ARTICLE), [t]);
+    const block = text.slice(text.indexOf(HEADER));
+    expect(block.split('\n').filter(Boolean)).toHaveLength(3);
+    expect(block.slice(HEADER.length)).not.toContain('%%\n%%');
+    expect(block).not.toMatch(/^(<{7}|={7}|>{7})/m);
+    const back = parseNote(text);
+    expect(back.blocked).toBeNull();
+    expect(back.untidy).toBe(false);
+    expect(back.records).toEqual([t]);
+    expect(text.startsWith(ARTICLE)).toBe(true);
+  });
+});

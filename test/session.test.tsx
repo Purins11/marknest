@@ -4,7 +4,7 @@ import { Popover } from '../src/reader/Popover';
 import { ReadingSession } from '../src/reader/session';
 import { parseNote } from '../src/store/format';
 import { NoteStore } from '../src/store/noteStore';
-import { asHighlight } from '../src/store/types';
+import { asHighlight, asThought } from '../src/store/types';
 import { ARTICLE } from './sample';
 
 beforeAll(() => {
@@ -64,7 +64,7 @@ describe('ReadingSession in a reading view', () => {
     document.body.replaceChildren();
   });
 
-  async function setup() {
+  async function setup(phone = false) {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'Date'] });
     vi.setSystemTime(new Date('2026-12-26T12:00:00Z'));
     const files: Record<string, string> = { 'walk.md': ARTICLE };
@@ -84,7 +84,8 @@ describe('ReadingSession in a reading view', () => {
       <div class="mod-footer"></div></div></div></div>`;
     document.body.appendChild(leaf);
     const readingEl = leaf.querySelector<HTMLElement>('.markdown-reading-view')!;
-    const session = new ReadingSession(store, { readingEl, uiParent: leaf });
+    const host = { openThought: vi.fn(), openNotebook: vi.fn(), phone };
+    const session = new ReadingSession(store, { readingEl, uiParent: leaf }, host);
     await act(async () => {
       session.bind('walk.md');
       await vi.runAllTimersAsync();
@@ -107,7 +108,7 @@ describe('ReadingSession in a reading view', () => {
         await vi.advanceTimersByTimeAsync(2000);
       });
     const saved = () => parseNote(files['walk.md']).records;
-    return { files, store, session, leaf, readingEl, para, selectText, settle, saved };
+    return { files, store, session, leaf, readingEl, para, selectText, settle, saved, host };
   }
 
   it('select → menu → colour: the highlight is painted and saved in the note’s block, the text unchanged', async () => {
@@ -213,4 +214,125 @@ describe('ReadingSession in a reading view', () => {
     expect(writeText).toHaveBeenCalledWith('walked along the bank');
     expect(t.saved()).toEqual([]);
   });
+
+  it('Note (N): the highlight gets the note; the menu shows it, and Edit Note', async () => {
+    const t = await setup();
+    await t.selectText(t.para(0), 'stones', 'backs');
+    fireEvent.keyDown(window, { key: 'n', code: 'KeyN' });
+    const area = screen.getByRole('textbox', { name: 'Note' });
+    fireEvent.change(area, { target: { value: 'Low water.' } });
+    await act(async () => {
+      fireEvent.keyDown(area, { key: 'Enter' });
+    });
+    await t.settle();
+    expect(asHighlight(t.saved()[0])).toMatchObject({ color: 'yellow', note: 'Low water.' });
+    document.getSelection()!.removeAllRanges();
+    await act(async () => {
+      fireEvent.click(t.readingEl.querySelector('.el-p')!, { clientX: 30, clientY: 25 });
+    });
+    expect(screen.getByText('Low water.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Edit Note/ })).toBeTruthy();
+    // A mark beside it in the margin opens the notebook there.
+    const mark = t.leaf.querySelector<HTMLButtonElement>('.mn-marks .mn-mark')!;
+    expect(mark.getAttribute('aria-label')).toBe('Note: open in the notebook');
+    fireEvent.click(mark);
+    expect(t.host.openNotebook).toHaveBeenCalledWith('walk.md', t.saved()[0].id);
+  });
+
+  it('Thought (T): a yellow highlight with a thought on it, opened in the notebook as a new one', async () => {
+    const t = await setup();
+    await t.selectText(t.para(1), 'heron', 'move');
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 't', code: 'KeyT' });
+    });
+    await t.settle();
+    const h = t.saved().map(asHighlight).find(Boolean)!;
+    const th = t.saved().map(asThought).find(Boolean)!;
+    expect(h).toMatchObject({ color: 'yellow', parts: [{ quote: 'heron did not move' }] });
+    expect(th).toMatchObject({ body: '', on: h.id, at: h.parts[0] });
+    expect(t.host.openThought).toHaveBeenCalledWith('walk.md', th.id, { thoughtId: th.id, highlight: expect.objectContaining({ id: h.id }) });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Thought on a highlight that was already there: it is no draft’s highlight (it stays if the thought is left empty)', async () => {
+    const t = await setup();
+    await t.selectText(t.para(1), 'heron', 'move');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Highlight blue (3)' }));
+    });
+    await t.settle();
+    await t.selectText(t.para(1), 'heron', 'not');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Thought/ }));
+    });
+    const th = t.saved().map(asThought).find(Boolean) ?? t.store.records('walk.md').map(asThought).find(Boolean)!;
+    expect(t.host.openThought).toHaveBeenCalledWith('walk.md', th.id, { thoughtId: th.id });
+    expect(t.store.records('walk.md').map(asHighlight).filter(Boolean)).toHaveLength(1);
+  });
+
+  it('the margin "+" on the paragraph under the mouse: a thought on that paragraph', async () => {
+    const t = await setup();
+    const p = t.readingEl.querySelectorAll('.el-p')[1] as HTMLElement;
+    p.getBoundingClientRect = () => new DOMRect(10, 100, 600, 40);
+    fireEvent.pointerMove(t.readingEl, { pointerType: 'mouse', buttons: 0, clientX: 50, clientY: 110 });
+    const plus = t.leaf.querySelector<HTMLButtonElement>('.mn-plus')!;
+    expect(plus.hidden).toBe(false);
+    await act(async () => {
+      fireEvent.click(plus);
+    });
+    await t.settle();
+    const th = t.saved().map(asThought).find(Boolean)!;
+    expect(th.at).toMatchObject({ quote: 'We walked along the bank. The heron did', before: '' });
+    expect(th.on).toBeUndefined();
+    expect(t.host.openThought).toHaveBeenCalledWith('walk.md', th.id, { thoughtId: th.id });
+    // Its paragraph now has a mark, in ink blue.
+    expect(t.leaf.querySelector('.mn-marks .mn-mark.mn-mark-ink')).toBeTruthy();
+  });
+
+  it('on a phone: no "+" (no hover), and a notebook button with the count', async () => {
+    const t = await setup(true);
+    const p = t.readingEl.querySelectorAll('.el-p')[1] as HTMLElement;
+    p.getBoundingClientRect = () => new DOMRect(10, 100, 600, 40);
+    fireEvent.pointerMove(t.readingEl, { pointerType: 'mouse', buttons: 0, clientX: 50, clientY: 110 });
+    expect(t.leaf.querySelector<HTMLButtonElement>('.mn-plus')!.hidden).toBe(true);
+    await t.selectText(t.para(0), 'river', 'low');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Highlight yellow (1)' }));
+    });
+    await t.settle();
+    const fab = screen.getByRole('button', { name: 'Open the notebook (1)' });
+    fireEvent.click(fab);
+    expect(t.host.openNotebook).toHaveBeenCalledWith('walk.md');
+  });
+
+  it('places for the notebook: each highlight and thought, and the section it is under', async () => {
+    const t = await setup();
+    await t.selectText(t.para(1), 'heron', 'move');
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 't', code: 'KeyT' });
+    });
+    await t.settle();
+    const places = t.session.places()!;
+    const ids = t.saved().map((r) => r.id);
+    expect(ids.every((id) => places.place.get(id)?.block === 1)).toBe(true);
+    expect(places.sections).toEqual(['', '']);
+  });
+
+  it('a heading put back into the page after it was filled out of it is read again (the notebook’s section names)', async () => {
+    const t = await setup();
+    const sizer = t.leaf.querySelector('.markdown-preview-sizer')!;
+    const head = document.createElement('div');
+    head.className = 'el-h2';
+    sizer.insertBefore(head, sizer.querySelectorAll('.el-p')[1]);
+    await t.settle();
+    expect(t.session.places()!.sections).toEqual(['', '', '']);
+    // Taken out, filled by the renderer while out (unseen), put back.
+    head.remove();
+    await t.settle();
+    head.innerHTML = '<h2>Evening</h2>';
+    sizer.insertBefore(head, sizer.querySelectorAll('.el-p')[1]);
+    await t.settle();
+    expect(t.session.places()!.sections).toEqual(['', 'Evening', 'Evening']);
+  });
 });
+

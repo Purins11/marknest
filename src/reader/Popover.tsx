@@ -56,7 +56,8 @@ export function Popover({ rect, mode, root, onColor, onNote, onThought, onTransl
       } else if ((k === 'n' || k === 'N') && onNote) {
         e.preventDefault();
         setEditing(true);
-      } else if ((k === 't' || k === 'T') && onThought) {
+      } else if ((k === 't' || k === 'T' || k === 'm' || k === 'M') && onThought) {
+        // T is the key shown; M still works (as in Readside).
         e.preventDefault();
         onThought();
       } else if ((k === 'l' || k === 'L') && onTranslate) {

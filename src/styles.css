@@ -1,8 +1,11 @@
 /* Marknest. The popover, highlight band and undo toast are adapted from Readside
-   (https://github.com/bilskyi/obsidian-readside), src/App.css and src/renderers/pdf/pdf.css.
+   (https://github.com/bilskyi/obsidian-readside), src/App.css and src/renderers/pdf/pdf.css; the margin
+   dot and "+" from src/features/marginalia/marginalia.css; the notebook from
+   src/features/notebook/notebook.css.
    Copyright (c) 2026 bilskyi. MIT License; see LICENSE. */
 
-.mn-reader {
+.mn-reader,
+.mn-notebook-view {
   /* Readside's highlight palette: the band is the colour's ink, the fill its light tone. Same in dark mode. */
   --mn-yellow: #ffdd00;
   --mn-green: #50c878;
@@ -21,7 +24,11 @@
   /* Band thickness for body text (Readside's EPUB: 2px at 12px text, × 1.5 for 18px). */
   --mn-band: 3px;
 }
+.mn-reader,
+.mn-notebook-view { --mn-ink-blue: #2f6fd6; }
 .theme-dark .mn-reader { --mn-pencil: #f07a6e; }
+.theme-dark .mn-reader,
+.theme-dark .mn-notebook-view { --mn-ink-blue: #7fb0ff; }
 
 /* ---------- Highlights: a layer of boxes under the text, inside the reading view's scroller ---------- */
 .markdown-preview-view.mn-host { position: relative; }
@@ -69,9 +76,145 @@
 }
 .markdown-preview-view[data-mn-hover] .markdown-preview-sizer,
 .markdown-preview-view[data-mn-hover] .markdown-preview-sizer * { cursor: pointer; }
+/* Gone to from the notebook: the fill rises and falls once. */
+.mn-hl.is-flash { animation: mn-hl-flash 1.4s var(--mn-ease-out); }
+@keyframes mn-hl-flash {
+  0%, 60% { background-size: 100% 100%, 100% var(--mn-band); }
+  100% { background-size: 100% 0%, 100% var(--mn-band); }
+}
 @media (prefers-reduced-motion: reduce) {
   .mn-hl { transition: none; }
-  .mn-hl.is-new { animation: none; }
+  .mn-hl.is-new,
+  .mn-hl.is-flash { animation: none; }
+}
+
+/* ---------- The margin: a dot beside each memo, and the "+" on the paragraph under the pointer ---------- */
+.mn-marks {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.mn-host .mn-marks button.mn-mark,
+.mn-host .mn-marks button.mn-plus {
+  all: unset;
+  box-sizing: border-box;
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.mn-host .mn-marks button.mn-plus[hidden] { display: none; }
+/* Readside's margin dot: the highlight's ink (a paragraph's thought: blue ink), quiet until pointed at. */
+.mn-host .mn-marks .mn-mark { --mn-mark: var(--mn-ink-blue); }
+.mn-host .mn-marks .mn-mark-yellow { --mn-mark: var(--mn-yellow-ink); }
+.mn-host .mn-marks .mn-mark-green { --mn-mark: var(--mn-green-ink); }
+.mn-host .mn-marks .mn-mark-blue { --mn-mark: var(--mn-blue-ink); }
+.mn-host .mn-marks .mn-mark-pink { --mn-mark: var(--mn-pink-ink); }
+.mn-host .mn-marks .mn-mark-purple { --mn-mark: var(--mn-purple-ink); }
+.mn-host .mn-marks .mn-mark::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mn-mark);
+  opacity: 0.7;
+  transition: opacity 120ms var(--mn-ease-out), box-shadow 120ms var(--mn-ease-out);
+}
+.mn-host .mn-marks .mn-mark:hover::before,
+.mn-host .mn-marks .mn-mark:focus-visible::before {
+  opacity: 1;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--mn-mark) 22%, transparent);
+}
+.mn-host .mn-marks .mn-mark:focus-visible { box-shadow: 0 0 0 2px var(--interactive-accent); }
+.mn-host .mn-marks .mn-mark.is-flash::before { animation: mn-mark-flash 1.4s var(--mn-ease-out); }
+@keyframes mn-mark-flash {
+  0%, 50% { opacity: 1; box-shadow: 0 0 0 6px color-mix(in srgb, var(--mn-mark) 30%, transparent); }
+}
+/* Readside's "+": an ink disc. */
+.mn-host .mn-marks .mn-plus {
+  background: var(--mn-ink-blue);
+  box-shadow: 0 0 0 2px var(--background-primary);
+  animation: mn-plus-in 120ms var(--mn-ease-out);
+}
+.mn-host .mn-marks .mn-plus::before,
+.mn-host .mn-marks .mn-plus::after {
+  content: '';
+  grid-area: 1 / 1;
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--background-primary);
+}
+.mn-host .mn-marks .mn-plus::after { width: 2px; height: 10px; }
+.mn-host .mn-marks .mn-plus:hover { filter: brightness(1.12); }
+.mn-host .mn-marks .mn-plus:focus-visible { box-shadow: 0 0 0 2px var(--interactive-accent); }
+@keyframes mn-plus-in {
+  from { opacity: 0; translate: -6px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mn-host .mn-marks .mn-plus,
+  .mn-host .mn-marks .mn-mark.is-flash::before { animation: none; }
+}
+@media (forced-colors: active) {
+  .mn-host .mn-marks .mn-mark { border: 1px solid ButtonText; }
+  .mn-host .mn-marks .mn-mark::before { background: ButtonText; opacity: 1; }
+  .mn-host .mn-marks .mn-plus { forced-color-adjust: none; border: 1px solid ButtonText; }
+}
+
+/* ---------- The phone's notebook button ---------- */
+.mn-ui button.mn-fab {
+  all: unset;
+  box-sizing: border-box;
+  position: absolute;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: var(--layer-popover, 30);
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text-on-accent);
+  background: var(--interactive-accent);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+}
+.mn-ui button.mn-fab:active { filter: brightness(0.92); }
+.mn-ui button.mn-fab:focus-visible { box-shadow: 0 0 0 3px var(--background-primary), 0 0 0 5px var(--interactive-accent); }
+/* A notebook: a page with lines. */
+.mn-ui .mn-fab-icon {
+  width: 18px;
+  height: 20px;
+  border: 2px solid currentColor;
+  border-radius: 3px;
+  background: linear-gradient(currentColor, currentColor) 50% 35% / 8px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) 50% 65% / 8px 2px no-repeat;
+}
+.mn-ui .mn-fab-count {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+  color: var(--text-normal);
+  background: var(--background-primary);
+  box-shadow: 0 0 0 1px var(--background-modifier-border);
+  font-variant-numeric: tabular-nums;
 }
 @media (forced-colors: active) {
   .mn-hl { forced-color-adjust: none; }
@@ -229,3 +372,216 @@
 }
 .mn-ui .mn-toast .mn-toast-undo-btn:hover { background: var(--background-modifier-hover); }
 .mn-ui .mn-toast .mn-toast-undo-btn:focus-visible { box-shadow: 0 0 0 2px var(--interactive-accent); }
+
+/* ---------- The notebook (Readside's Notebook panel, in Obsidian's colours) ---------- */
+.mn-notebook-view { padding: 0 !important; }
+.mn-notebook { display: flex; flex-direction: column; height: 100%; min-height: 0; position: relative; }
+.mn-nb-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 6px 16px;
+  flex-wrap: wrap;
+}
+.mn-nb-title { margin: 0; font-size: var(--font-ui-medium); font-weight: 600; }
+.mn-nb-count { font-size: var(--font-ui-smaller); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.mn-nb-adds { margin-left: auto; display: flex; gap: 4px; }
+.mn-ui .mn-nb-bar button {
+  all: unset;
+  box-sizing: border-box;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.mn-ui .mn-nb-bar button:hover:not(:disabled) { color: var(--text-normal); background: var(--background-modifier-hover); }
+.mn-ui .mn-nb-bar button:focus-visible { box-shadow: 0 0 0 2px var(--interactive-accent); }
+.mn-ui .mn-nb-bar button:disabled { opacity: 0.45; cursor: default; }
+.mn-ui .mn-nb-bar .mn-nb-back { color: var(--text-accent); font-size: var(--font-ui-small); padding: 4px 8px 4px 2px; }
+.mn-nb-note-name {
+  margin: 0;
+  padding: 0 16px 6px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mn-nb-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 0 24px; }
+.mn-nb-empty { margin: 24px 16px; color: var(--text-muted); line-height: 1.5; }
+.mn-nb-hint { margin: 4px 16px 8px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.mn-nb-group { padding: 0 0 6px; }
+.mn-nb-group + .mn-nb-group { border-top: 1px solid var(--background-modifier-border); }
+.mn-nb-group-label {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 10px 16px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--background-secondary);
+}
+.mn-nb-entries { list-style: none; margin: 0; padding: 0 8px; display: flex; flex-direction: column; gap: 2px; }
+.mn-nb-entry { position: relative; padding: 6px 8px; border-radius: 8px; }
+.mn-nb-entry.is-current { background: color-mix(in srgb, var(--interactive-accent) 9%, transparent); }
+.mn-nb-entry.is-pulse { animation: mn-nb-pulse 1.4s var(--mn-ease-out); }
+@keyframes mn-nb-pulse {
+  0% { background: color-mix(in srgb, var(--interactive-accent) 18%, transparent); }
+}
+.mn-nb-color-yellow { --mn-nb: var(--mn-yellow); }
+.mn-nb-color-green { --mn-nb: var(--mn-green); }
+.mn-nb-color-blue { --mn-nb: var(--mn-blue); }
+.mn-nb-color-pink { --mn-nb: var(--mn-pink); }
+.mn-nb-color-purple { --mn-nb: var(--mn-purple); }
+.mn-nb-highlight { padding-right: 34px; }
+.mn-ui .mn-nb-quote,
+.mn-nb-quote {
+  all: unset;
+  box-sizing: border-box;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+  overflow: hidden;
+  width: 100%;
+  margin: 0;
+  padding: 4px 8px 4px 10px;
+  border-radius: 4px;
+  border-left: 3px solid var(--mn-nb);
+  background: color-mix(in srgb, var(--mn-nb) 14%, transparent);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  line-height: 1.45;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mn-ui button.mn-nb-quote { cursor: pointer; }
+.mn-ui button.mn-nb-quote:hover { background: color-mix(in srgb, var(--mn-nb) 24%, transparent); }
+.mn-ui button.mn-nb-quote:focus-visible { box-shadow: 0 0 0 2px var(--interactive-accent); }
+.mn-nb-note {
+  margin: 6px 0 0 13px;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mn-nb-note::before {
+  content: 'Note';
+  display: block;
+  font-size: var(--font-ui-smaller);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.mn-nb-thought.is-anchored { margin-left: 14px; }
+.mn-nb-thought.is-anchored::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--background-modifier-border);
+}
+.mn-nb-thought-bar { display: flex; align-items: center; gap: 6px; min-height: 22px; }
+.mn-ui .mn-nb-thought-head,
+.mn-nb-thought-head {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  margin-left: -6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: var(--font-ui-smaller);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.mn-ui button.mn-nb-thought-head { cursor: pointer; }
+.mn-ui button.mn-nb-thought-head:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.mn-ui button.mn-nb-thought-head:focus-visible { box-shadow: 0 0 0 2px var(--interactive-accent); }
+.mn-nb-where { font-weight: 400; font-style: italic; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mn-ui textarea.mn-nb-editor {
+  display: block;
+  width: 100%;
+  min-height: 2.6em;
+  margin: 2px 0 0;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font: inherit;
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+  resize: none;
+  overflow: hidden;
+}
+.mn-ui textarea.mn-nb-editor:focus { border-color: var(--interactive-accent); box-shadow: 0 0 0 1px var(--interactive-accent); outline: none; }
+.mn-nb-preview {
+  margin: 2px 0 0;
+  padding: 2px 0;
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+  cursor: text;
+  overflow-wrap: anywhere;
+}
+.mn-nb-preview > :first-child { margin-top: 0; }
+.mn-nb-preview > :last-child { margin-bottom: 0; }
+.mn-nb-preview:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--interactive-accent); border-radius: 4px; }
+.mn-nb-menu-wrap { position: absolute; top: 5px; right: 4px; }
+.mn-nb-thought-bar .mn-nb-menu-wrap { position: relative; top: auto; right: auto; margin-left: auto; }
+.mn-ui button.mn-nb-menu-btn {
+  all: unset;
+  box-sizing: border-box;
+  width: 26px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--text-muted);
+  opacity: 0;
+  cursor: pointer;
+}
+.mn-nb-entry:hover .mn-nb-menu-btn,
+.mn-nb-entry:focus-within .mn-nb-menu-btn,
+.mn-ui button.mn-nb-menu-btn[aria-expanded='true'] { opacity: 1; }
+.mn-ui button.mn-nb-menu-btn:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.mn-ui button.mn-nb-menu-btn:focus-visible { opacity: 1; box-shadow: 0 0 0 2px var(--interactive-accent); }
+@media (pointer: coarse) { .mn-ui button.mn-nb-menu-btn { opacity: 1; } }
+.mn-nb-menu {
+  position: absolute;
+  top: 24px;
+  right: 0;
+  z-index: 5;
+  min-width: 150px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s), 0 0 0 1px var(--background-modifier-border);
+}
+.mn-ui button.mn-nb-menu-item {
+  all: unset;
+  box-sizing: border-box;
+  padding: 5px 10px;
+  border-radius: 5px;
+  font-size: var(--font-ui-small);
+  color: var(--text-normal);
+  cursor: pointer;
+}
+.mn-ui button.mn-nb-menu-item:hover,
+.mn-ui button.mn-nb-menu-item:focus-visible { background: var(--background-modifier-hover); }
+.mn-ui button.mn-nb-menu-item.danger { color: var(--text-error); }
+.mn-nb-toasts { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .mn-nb-entry.is-pulse { animation: none; }
+}

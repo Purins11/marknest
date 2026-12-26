@@ -1,13 +1,14 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { findHighlight, partIn, planHighlight, unionSpots } from '../anchor/anchor';
+import { findHighlight, findPart, partIn, planHighlight, unionSpots } from '../anchor/anchor';
 import { readBlock, rangeSpots, textRects, type BlockText, type Spot } from '../anchor/text';
 import { isEditable, modChord, modHint } from '../lib/keys';
 import { watchTouchSelection } from '../lib/touchSelection';
 import { useUndoToast } from '../lib/useUndoToast';
 import { newId } from '../store/merge';
 import type { NoteStore } from '../store/noteStore';
-import { asHighlight, type Color, type Highlight, type StoredRecord } from '../store/types';
+import type { Placed } from '../notebook/model';
+import { asHighlight, asThought, type Color, type Highlight, type StoredRecord, type Thought } from '../store/types';
 import { Popover } from './Popover';
 
 /** What a reading session needs from Obsidian's MarkdownView (the plugin passes the view itself). */
@@ -22,12 +23,39 @@ export interface ReadingViewLike {
    * paragraph is off screen is not put on a look-alike that is on screen. Without it: the page's sections.
    */
   sections?: () => readonly Element[] | null | undefined;
+  /** Scrolls the reading view to a section (one of `sections`) that is not in the page now. */
+  scrollToSection?: (section: Element) => void;
 }
+
+/** A thought just made, which removes itself if it stays empty (as in Readside). */
+export interface Draft {
+  thoughtId: string;
+  /** A highlight made only for this thought, as it was made: it goes too, if nobody changed it since. */
+  highlight?: Highlight;
+}
+
+/** What the plugin does for a reading session: the notebook beside the note. */
+export interface SessionHost {
+  /** A thought just made in this note: the notebook shows it, its editor focused. */
+  openThought(path: string, id: string, draft: Draft): void;
+  /** The notebook for this note, at this entry (a highlight or thought id) if given. */
+  openNotebook(path: string, focusId?: string): void;
+  /** A phone: no "+" in the margin (no hover); the notebook is a button away. */
+  phone?: boolean;
+}
+
+/** How many characters of a paragraph's opening a paragraph thought keeps to find it again. */
+const PARAGRAPH_QUOTE = 40;
+/** The margin column's width (a mark or the "+"), and the gap from the text. */
+const MARK = 22;
+const MARK_GAP = 6;
 
 type PopoverState = { kind: 'new'; rect: DOMRect; range: Range } | { kind: 'existing'; id: string; rect: DOMRect };
 
 interface UiState {
   popover: PopoverState | null;
+  /** Highlights and thoughts in the note (the phone's notebook button shows it). */
+  count: number;
 }
 
 /** How long a new highlight counts as new (its ink-in animation). */
@@ -72,18 +100,52 @@ export class ReadingSession {
   private els = new Map<string, HTMLDivElement>();
   private fresh = new Map<string, number>();
   private hoverId: string | null = null;
-  private state: UiState = { popover: null };
+  private state: UiState = { popover: null, count: 0 };
+  /** The margin column: marks beside highlights and paragraphs with thoughts or notes, and the "+". */
+  private marks: HTMLDivElement;
+  private plus: HTMLButtonElement;
+  private markEls = new Map<string, HTMLButtonElement>();
+  /** The block the "+" is on, while the pointer is over it. */
+  private plusBlock: number | null = null;
+  /** Where each highlight and thought was found in the last paint, and each block's section. */
+  private placed = new Map<string, Placed>();
+  private sectionLabels: string[] = [];
+  private placeKey = '';
+  private placeListeners = new Set<() => void>();
+  private lastBlocks: BlockText[] = [];
+  /** A highlight or mark that flashes once (the notebook went to it). */
+  private flashId: string | null = null;
   private uiListeners = new Set<() => void>();
   private onDeleted: ((h: Highlight) => void) | null = null;
 
   constructor(
     private store: NoteStore,
     private view: ReadingViewLike,
+    private host: SessionHost | null = null,
   ) {
     const doc = view.readingEl.ownerDocument;
     this.layer = doc.createElement('div');
     this.layer.className = 'mn-layer';
     this.layer.setAttribute('aria-hidden', 'true');
+    this.marks = doc.createElement('div');
+    this.marks.className = 'mn-marks';
+    this.plus = doc.createElement('button');
+    this.plus.type = 'button';
+    this.plus.className = 'mn-plus';
+    this.plus.setAttribute('aria-label', 'Add a thought to this paragraph');
+    this.plus.title = 'Add a thought to this paragraph';
+    this.plus.hidden = true;
+    this.plus.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (this.plusBlock !== null) this.addParagraphThought(this.plusBlock);
+    });
+    this.marks.appendChild(this.plus);
+    this.marks.addEventListener('click', (e) => {
+      const mark = e.target instanceof Element ? e.target.closest<HTMLElement>('.mn-mark') : null;
+      if (!mark || !this.path) return;
+      e.preventDefault();
+      this.host?.openNotebook(this.path, mark.dataset.focus);
+    });
     this.ui = doc.createElement('div');
     this.ui.className = 'mn-ui';
     view.uiParent.appendChild(this.ui);
@@ -93,8 +155,13 @@ export class ReadingSession {
 
     const win = doc.defaultView ?? window;
     this.mutations = new win.MutationObserver((records) => {
-      // A section whose content changed (math or an embed finished rendering) is read again.
+      // A section whose content changed (math or an embed finished rendering) is read again; so is one put
+      // (back) into the page, which the renderer may have filled while it was out of it, unseen here.
       for (const r of records) {
+        if (r.target === this.watchedSizer) {
+          for (const added of r.addedNodes) if (added instanceof win.Element) this.texts.delete(added);
+          continue;
+        }
         let n: Node | null = r.target;
         while (n && n.parentNode !== this.watchedSizer) n = n.parentNode;
         if (n) this.texts.delete(n as Element);
@@ -111,8 +178,12 @@ export class ReadingSession {
     const onMove = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse' || e.buttons !== 0) return;
       this.setHover(this.hitAt(e.clientX, e.clientY));
+      this.movePlus(e.clientY);
     };
-    const onLeave = () => this.setHover(null);
+    const onLeave = () => {
+      this.setHover(null);
+      this.movePlus(null);
+    };
     const onClick = (e: MouseEvent) => this.onClick(e);
     const onScroll = () => this.repositionSoon();
     const onDocDown = (e: PointerEvent) => {
@@ -165,6 +236,7 @@ export class ReadingSession {
     this.react.unmount();
     this.ui.remove();
     this.layer.remove();
+    this.marks.remove();
     this.view.readingEl.classList.remove('mn-reader');
     this.scroller()?.classList.remove('mn-host');
   }
@@ -182,7 +254,11 @@ export class ReadingSession {
   private blocks(sizer: Element): BlockText[] {
     return noteBlocks(sizer, this.view.sections?.(), (el) => {
       let b = this.texts.get(el);
-      if (!b) this.texts.set(el, (b = readBlock(el)));
+      if (!b) {
+        b = readBlock(el);
+        // A section out of the page and not yet rendered is empty for now: not kept.
+        if (b.raw || el.isConnected) this.texts.set(el, b);
+      }
       return b;
     });
   }
@@ -190,6 +266,11 @@ export class ReadingSession {
   private highlights(): Highlight[] {
     if (!this.path) return [];
     return this.store.records(this.path).map(asHighlight).filter((h): h is Highlight => h !== null);
+  }
+
+  private thoughts(): Thought[] {
+    if (!this.path) return [];
+    return this.store.records(this.path).map(asThought).filter((t): t is Thought => t !== null);
   }
 
   /** Where each highlight is in these blocks (the ones found). */
@@ -216,6 +297,12 @@ export class ReadingSession {
     this.els.clear();
     this.painted.clear();
     this.boxes = [];
+    for (const m of this.markEls.values()) m.remove();
+    this.markEls.clear();
+    this.plus.hidden = true;
+    this.plusBlock = null;
+    this.lastBlocks = [];
+    this.setPlaces(new Map(), []);
   }
 
   private paint(): void {
@@ -227,6 +314,7 @@ export class ReadingSession {
     }
     scroller.classList.add('mn-host');
     if (this.layer.parentElement !== scroller) scroller.prepend(this.layer);
+    if (this.marks.parentElement !== scroller) scroller.appendChild(this.marks);
     if (this.watchedSizer !== sizer) {
       this.mutations.disconnect();
       this.resizes.disconnect();
@@ -235,7 +323,12 @@ export class ReadingSession {
       this.watchedSizer = sizer;
     }
     const blocks = this.blocks(sizer);
+    this.lastBlocks = blocks;
     this.painted = this.locate(blocks);
+    const thoughts = this.thoughts();
+    this.placeAll(blocks, thoughts);
+    const count = this.highlights().length + thoughts.length;
+    if (count !== this.state.count) this.setUi({ ...this.state, count });
     const sr = scroller.getBoundingClientRect();
     const ox = scroller.scrollLeft - sr.left;
     const oy = scroller.scrollTop - sr.top;
@@ -258,7 +351,7 @@ export class ReadingSession {
             this.els.set(key, d);
             this.layer.appendChild(d);
           }
-          d.className = ['mn-hl', `mn-hl-${h.color}`, h.id === this.hoverId && 'is-hover', h.id === activeId && 'is-active', isNew && 'is-new']
+          d.className = ['mn-hl', `mn-hl-${h.color}`, h.id === this.hoverId && 'is-hover', h.id === activeId && 'is-active', isNew && 'is-new', h.id === this.flashId && 'is-flash']
             .filter(Boolean)
             .join(' ');
           d.dataset.id = h.id;
@@ -278,8 +371,221 @@ export class ReadingSession {
         this.els.delete(key);
       }
     }
+    this.paintMarks(scroller, sizer, blocks, thoughts, ox, oy);
     if (this.hoverId && !this.painted.has(this.hoverId)) this.setHover(null);
     if (this.state.popover?.kind === 'existing' && !this.painted.has(this.state.popover.id)) this.closePopover(false);
+  }
+
+  // ---- places, for the notebook ----
+
+  /** Where each highlight and thought is now, and each block's section (the heading it is under). */
+  private placeAll(blocks: readonly BlockText[], thoughts: readonly Thought[]): void {
+    const place = new Map<string, Placed>();
+    for (const [id, { spots }] of this.painted) place.set(id, { block: spots[0].block, start: spots[0].start });
+    for (const t of thoughts) {
+      const on = t.on ? place.get(t.on) : undefined;
+      if (on && this.painted.has(t.on!)) place.set(t.id, on);
+      else if (t.at) {
+        const f = findPart(t.at, blocks);
+        if (f) place.set(t.id, { block: f.block, start: f.start });
+      }
+    }
+    const sections: string[] = [];
+    let label = '';
+    for (const b of blocks) {
+      if (b.el.matches('.el-h1, .el-h2, .el-h3, .el-h4, .el-h5, .el-h6') || b.el.querySelector(':scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6')) {
+        label = b.text;
+      }
+      sections.push(label);
+    }
+    this.setPlaces(place, sections);
+  }
+
+  private setPlaces(place: Map<string, Placed>, sections: string[]): void {
+    const key = JSON.stringify([[...place].sort(([a], [b]) => (a < b ? -1 : 1)), sections]);
+    this.placed = place;
+    this.sectionLabels = sections;
+    if (key === this.placeKey) return;
+    this.placeKey = key;
+    for (const fn of [...this.placeListeners]) fn();
+  }
+
+  /** Places of the last paint (null: nothing painted yet, as before the note's view has rendered). */
+  places(): { place: ReadonlyMap<string, Placed>; sections: readonly string[] } | null {
+    return this.lastBlocks.length ? { place: this.placed, sections: this.sectionLabels } : null;
+  }
+
+  readonly subscribePlaces = (fn: () => void): (() => void) => {
+    this.placeListeners.add(fn);
+    return () => this.placeListeners.delete(fn);
+  };
+
+  // ---- the margin: marks and the "+" ----
+
+  /** The margin column's left edge, in the scroller's content coordinates: just right of the text. */
+  private marginX(scroller: HTMLElement, sizer: HTMLElement, ox: number): number {
+    const r = sizer.getBoundingClientRect();
+    const pad = parseFloat(getComputedStyle(sizer).paddingRight) || 0;
+    const x = r.right - pad + MARK_GAP + ox;
+    // No room beside the text (a narrow pane): over its right edge instead.
+    const max = scroller.clientWidth + scroller.scrollLeft - MARK - 2;
+    return Math.min(x, max);
+  }
+
+  /** The first line's box of text [start, end) of a block, in viewport coordinates. */
+  private lineAt(b: BlockText, start: number): DOMRect | null {
+    const r = textRects(b, start, Math.min(b.text.length, start + 1))[0];
+    return r ?? (b.el.isConnected ? b.el.getBoundingClientRect() : null);
+  }
+
+  /**
+   * A mark beside each highlight that has a note or thoughts, and beside each paragraph with its own
+   * thoughts: a click opens the notebook there. Marks on one line sit side by side.
+   */
+  private paintMarks(scroller: HTMLElement, sizer: HTMLElement, blocks: readonly BlockText[], thoughts: readonly Thought[], ox: number, oy: number): void {
+    const x0 = this.marginX(scroller, sizer, ox);
+    type Mark = { key: string; focus: string; color: Color | null; top: number; height: number; label: string; anchor: string };
+    const wanted: Mark[] = [];
+    const byHighlight = new Map<string, Thought[]>();
+    const paragraph = new Map<number, Thought[]>();
+    for (const t of thoughts) {
+      if (t.on && this.painted.has(t.on)) byHighlight.set(t.on, [...(byHighlight.get(t.on) ?? []), t]);
+      else {
+        const at = this.placed.get(t.id);
+        if (at) paragraph.set(at.block, [...(paragraph.get(at.block) ?? []), t]);
+      }
+    }
+    for (const [id, { h, spots }] of this.painted) {
+      const ts = byHighlight.get(id) ?? [];
+      if (!ts.length && !h.note?.trim()) continue;
+      const s = spots[0];
+      if (!blocks[s.block].el.isConnected) continue;
+      const r = this.lineAt(blocks[s.block], s.start);
+      if (!r) continue;
+      const n = ts.length + (h.note?.trim() ? 1 : 0);
+      wanted.push({ key: `h:${id}`, focus: ts[0]?.id ?? id, color: h.color, top: r.top + oy, height: r.height, label: n === 1 ? (ts.length ? 'Thought' : 'Note') : `${n} notes and thoughts`, anchor: id });
+    }
+    for (const [block, ts] of paragraph) {
+      if (!blocks[block].el.isConnected) continue;
+      const r = this.lineAt(blocks[block], 0);
+      if (!r) continue;
+      wanted.push({ key: `p:${block}`, focus: ts[0].id, color: null, top: r.top + oy, height: r.height, label: ts.length === 1 ? 'Thought' : `${ts.length} thoughts`, anchor: ts[0].id });
+    }
+    wanted.sort((a, b) => a.top - b.top);
+    const seen = new Set<string>();
+    const lines: { top: number; n: number }[] = [];
+    for (const m of wanted) {
+      const line = lines.find((l) => Math.abs(l.top - m.top) < 4);
+      const slot = line ? line.n++ : 0;
+      if (!line) lines.push({ top: m.top, n: 1 });
+      seen.add(m.key);
+      let el = this.markEls.get(m.key);
+      if (!el) {
+        el = scroller.ownerDocument.createElement('button');
+        el.type = 'button';
+        this.markEls.set(m.key, el);
+        this.marks.appendChild(el);
+      }
+      const flash = this.flashId !== null && (this.flashId === m.anchor || this.flashId === m.focus);
+      el.className = ['mn-mark', m.color ? `mn-mark-${m.color}` : 'mn-mark-ink', flash && 'is-flash'].filter(Boolean).join(' ');
+      el.dataset.focus = m.focus;
+      el.setAttribute('aria-label', `${m.label}: open in the notebook`);
+      el.title = m.label;
+      el.style.left = `${x0 + slot * (MARK + 2)}px`;
+      el.style.top = `${m.top + (m.height - MARK) / 2}px`;
+    }
+    for (const [key, el] of this.markEls) {
+      if (!seen.has(key)) {
+        el.remove();
+        this.markEls.delete(key);
+      }
+    }
+    this.markLines = lines.map((l) => ({ top: l.top, n: l.n }));
+    if (this.plusBlock !== null) this.placePlus(this.plusBlock);
+  }
+
+  private markLines: { top: number; n: number }[] = [];
+
+  /** The "+" on the paragraph under the pointer (a mouse only: not on a phone, which has no hover). */
+  private movePlus(clientY: number | null): void {
+    if (this.host?.phone || clientY === null || !this.host) {
+      this.plusBlock = null;
+      this.plus.hidden = true;
+      return;
+    }
+    const i = this.lastBlocks.findIndex((b) => {
+      if (!b.el.isConnected || !b.text) return false;
+      const r = b.el.getBoundingClientRect();
+      return clientY >= r.top && clientY <= r.bottom;
+    });
+    if (i < 0) {
+      // Over the "+" itself (in the margin, maybe below the paragraph's box): it stays.
+      if (this.plus.matches(':hover')) return;
+      this.plusBlock = null;
+      this.plus.hidden = true;
+      return;
+    }
+    if (i === this.plusBlock && !this.plus.hidden) return;
+    this.plusBlock = i;
+    this.placePlus(i);
+  }
+
+  private placePlus(block: number): void {
+    const scroller = this.scroller();
+    const sizer = this.sizer();
+    const b = this.lastBlocks[block];
+    if (!scroller || !sizer || !b || !b.el.isConnected) {
+      this.plus.hidden = true;
+      return;
+    }
+    const sr = scroller.getBoundingClientRect();
+    const ox = scroller.scrollLeft - sr.left;
+    const oy = scroller.scrollTop - sr.top;
+    const r = this.lineAt(b, 0);
+    if (!r) return;
+    const top = r.top + oy;
+    const taken = this.markLines.find((l) => Math.abs(l.top - top) < 4)?.n ?? 0;
+    this.plus.style.left = `${this.marginX(scroller, sizer, ox) + taken * (MARK + 2)}px`;
+    this.plus.style.top = `${top + (r.height - MARK) / 2}px`;
+    this.plus.hidden = false;
+  }
+
+  // ---- going to a highlight or thought (from the notebook) ----
+
+  /** Scrolls to a highlight or thought (its highlight, or its paragraph) and flashes it once. */
+  reveal(id: string): void {
+    const at = this.placed.get(id);
+    const scroller = this.scroller();
+    if (!at || !scroller) return;
+    const b = this.lastBlocks[at.block];
+    const flash = () => {
+      this.flashId = id;
+      const t = this.thoughts().find((x) => x.id === id);
+      if (t?.on && this.painted.has(t.on)) this.flashId = t.on;
+      this.schedule();
+      setTimeout(() => {
+        this.flashId = null;
+        this.schedule();
+      }, 1600);
+    };
+    if (b?.el.isConnected) {
+      const r = this.lineAt(b, at.start) ?? b.el.getBoundingClientRect();
+      const sr = scroller.getBoundingClientRect();
+      scroller.scrollTo({ top: scroller.scrollTop + r.top - sr.top - sr.height / 3 });
+      flash();
+      return;
+    }
+    // Off screen: Obsidian brings the section into the page first.
+    if (b) this.view.scrollToSection?.(b.el);
+    setTimeout(() => {
+      const again = this.lastBlocks[at.block];
+      if (again?.el.isConnected) {
+        const r = this.lineAt(again, at.start) ?? again.el.getBoundingClientRect();
+        const sr = scroller.getBoundingClientRect();
+        scroller.scrollTo({ top: scroller.scrollTop + r.top - sr.top - sr.height / 3 });
+      }
+      flash();
+    }, 120);
   }
 
   /** The highlight under a viewport point, or null. */
@@ -326,7 +632,7 @@ export class ReadingSession {
     const sizer = this.sizer();
     if (!sizer || !this.path || !sizer.contains(range.startContainer) || !sizer.contains(range.endContainer)) return;
     if (rangeSpots(range, this.blocks(sizer)).length === 0) return;
-    this.setUi({ popover: { kind: 'new', rect: selectionRect(range), range: range.cloneRange() } });
+    this.setUi({ ...this.state, popover: { kind: 'new', rect: selectionRect(range), range: range.cloneRange() } });
   }
 
   private onClick(e: MouseEvent): void {
@@ -341,7 +647,7 @@ export class ReadingSession {
     }
     const rect = this.boxRect(id, e.clientX, e.clientY);
     if (!rect) return;
-    this.setUi({ popover: { kind: 'existing', id, rect } });
+    this.setUi({ ...this.state, popover: { kind: 'existing', id, rect } });
     this.schedule();
   }
 
@@ -352,14 +658,14 @@ export class ReadingSession {
       const q = this.state.popover;
       if (q !== p) return;
       const rect = p.kind === 'new' ? selectionRect(p.range) : this.boxRect(p.id);
-      if (rect) this.setUi({ popover: { ...p, rect } as PopoverState });
+      if (rect) this.setUi({ ...this.state, popover: { ...p, rect } as PopoverState });
     });
   }
 
   closePopover(clearSelection: boolean): void {
     if (!this.state.popover) return;
     const wasExisting = this.state.popover.kind === 'existing';
-    this.setUi({ popover: null });
+    this.setUi({ ...this.state, popover: null });
     if (clearSelection) {
       const sel = this.view.readingEl.ownerDocument.getSelection();
       const node = sel?.anchorNode ?? null;
@@ -374,39 +680,143 @@ export class ReadingSession {
     if (this.path) this.store.put(this.path, ...records);
   }
 
-  color(color: Color): void {
-    const p = this.state.popover;
+  /**
+   * The selection as a highlight, by Readside's rules: a new one (yellow unless a colour is given), the
+   * highlight it is inside (changed), or one merged from the highlights it overlaps (the oldest stays; their
+   * notes are joined and their thoughts move to it). Null when the selection holds no note text.
+   */
+  private fromSelection(range: Range, change: { color?: Color; note?: string | null }): { h: Highlight; kind: 'created' | 'updated' | 'merged' } | null {
     const sizer = this.sizer();
-    if (!p || !sizer) return;
-    const now = nowIso();
-    if (p.kind === 'existing') {
-      const h = this.painted.get(p.id)?.h;
-      if (h && h.color !== color) this.put({ ...h, color, updatedAt: now });
-      this.closePopover(true);
-      return;
-    }
+    if (!sizer) return null;
     const blocks = this.blocks(sizer);
-    const spots = rangeSpots(p.range, blocks);
-    if (spots.length === 0) {
-      this.closePopover(true);
-      return;
-    }
+    const spots = rangeSpots(range, blocks);
+    if (spots.length === 0) return null;
+    const now = nowIso();
     const plan = planHighlight(spots, this.locate(blocks));
     const partsOf = (ss: readonly Spot[]) => unionSpots(ss).map((s) => partIn(blocks, s));
+    setTimeout(() => this.schedule(), FRESH_MS + 50);
     if (plan.kind === 'create') {
-      const h: Highlight = { id: newId(), type: 'highlight', color, parts: partsOf(spots), note: null, createdAt: now, updatedAt: now };
+      const h: Highlight = { id: newId(), type: 'highlight', color: change.color ?? 'yellow', parts: partsOf(spots), note: change.note ?? null, createdAt: now, updatedAt: now };
       this.fresh.set(h.id, Date.now());
       this.put(h);
-    } else if (plan.kind === 'update') {
-      this.put({ ...plan.target, color, updatedAt: now });
-    } else {
-      const notes = [plan.keep, ...plan.drop].map((h) => h.note).filter((n): n is string => !!n && n.trim() !== '');
-      const kept: Highlight = { ...plan.keep, color, parts: partsOf(plan.spots), note: notes.length ? notes.join('\n\n') : null, updatedAt: now };
-      this.fresh.set(kept.id, Date.now());
-      this.put(kept, ...plan.drop.map((h) => ({ id: h.id, type: 'highlight', deleted: true as const, updatedAt: now })));
+      return { h, kind: 'created' };
     }
-    setTimeout(() => this.schedule(), FRESH_MS + 50);
+    if (plan.kind === 'update') {
+      const t = plan.target;
+      const color = change.color ?? t.color;
+      const note = change.note !== undefined ? change.note : t.note;
+      if (color === t.color && note === t.note) return { h: t, kind: 'updated' };
+      const h: Highlight = { ...t, color, note, updatedAt: now };
+      this.put(h);
+      return { h, kind: 'updated' };
+    }
+    const notes = [plan.keep, ...plan.drop].map((h) => h.note).filter((n): n is string => !!n && n.trim() !== '');
+    const joined = notes.length ? notes.join('\n\n') : null;
+    const h: Highlight = {
+      ...plan.keep,
+      color: change.color ?? plan.keep.color,
+      parts: partsOf(plan.spots),
+      note: change.note !== undefined ? change.note : joined,
+      updatedAt: now,
+    };
+    this.fresh.set(h.id, Date.now());
+    const dropped = new Set(plan.drop.map((d) => d.id));
+    const moved = this.thoughts()
+      .filter((t) => t.on && dropped.has(t.on))
+      .map((t): Thought => ({ ...t, on: h.id, at: h.parts[0], updatedAt: now }));
+    this.put(h, ...plan.drop.map((d) => ({ id: d.id, type: 'highlight', deleted: true as const, updatedAt: now })), ...moved);
+    return { h, kind: 'merged' };
+  }
+
+  color(color: Color): void {
+    const p = this.state.popover;
+    if (!p) return;
+    if (p.kind === 'existing') {
+      const h = this.painted.get(p.id)?.h;
+      if (h && h.color !== color) this.put({ ...h, color, updatedAt: nowIso() });
+    } else this.fromSelection(p.range, { color });
     this.closePopover(true);
+  }
+
+  /** Note (N): the highlight's own short note; an empty one clears it. A selection becomes a highlight first. */
+  note(text: string): void {
+    const p = this.state.popover;
+    if (!p) return;
+    const note = text.trim() ? text : null;
+    if (p.kind === 'existing') {
+      const h = this.painted.get(p.id)?.h;
+      if (h && h.note !== note) this.put({ ...h, note, updatedAt: nowIso() });
+    } else this.fromSelection(p.range, { note });
+    this.closePopover(true);
+  }
+
+  /**
+   * Thought (T): a thought on the highlight, opened in the notebook. A selection becomes a (yellow)
+   * highlight first; a highlight made only for the thought goes with it if the thought stays empty.
+   */
+  thought(): void {
+    const p = this.state.popover;
+    if (!p || !this.path) return;
+    let made: { h: Highlight; kind: 'created' | 'updated' | 'merged' } | null;
+    if (p.kind === 'existing') {
+      const h = this.painted.get(p.id)?.h;
+      made = h ? { h, kind: 'updated' } : null;
+    } else made = this.fromSelection(p.range, {});
+    this.closePopover(true);
+    if (!made) return;
+    const t = this.newThought({ on: made.h.id, at: made.h.parts[0] });
+    this.host?.openThought(this.path, t.id, made.kind === 'created' ? { thoughtId: t.id, highlight: made.h } : { thoughtId: t.id });
+  }
+
+  private newThought(place: { on?: string; at?: Thought['at'] }): Thought {
+    const now = nowIso();
+    const t: Thought = { id: newId(), type: 'thought', body: '', ...place, createdAt: now, updatedAt: now };
+    this.put(t);
+    this.schedule();
+    return t;
+  }
+
+  /** A thought on a paragraph (the margin's "+"), kept by the paragraph's opening words. */
+  addParagraphThought(block: number): void {
+    const b = this.lastBlocks[block];
+    if (!b || !b.text || !this.path) return;
+    // Its opening words, from the first letter (not a list bullet's or a link icon's symbol).
+    const first = b.text.search(/[\p{L}\p{N}]/u);
+    const start = first > 0 && first < 8 ? first : 0;
+    let end = Math.min(b.text.length, start + PARAGRAPH_QUOTE);
+    while (end > start + 1 && b.text[end - 1] === ' ') end--;
+    const t = this.newThought({ at: partIn(this.lastBlocks, { block, start, end }) });
+    this.host?.openThought(this.path, t.id, { thoughtId: t.id });
+  }
+
+  /** The paragraph at the top of the reading view (the reading line), or null when none is shown. */
+  readingBlock(): number | null {
+    const scroller = this.scroller();
+    if (!scroller) return null;
+    const top = scroller.getBoundingClientRect().top + 24;
+    const i = this.lastBlocks.findIndex((b) => b.el.isConnected && !!b.text && b.el.getBoundingClientRect().bottom > top);
+    return i >= 0 ? i : null;
+  }
+
+  /** A thought on the paragraph at the reading line; a general one when no paragraph is shown. */
+  addThoughtHere(): void {
+    const i = this.readingBlock();
+    if (i !== null) this.addParagraphThought(i);
+    else this.addGeneralThought();
+  }
+
+  /** A thought on the whole note. */
+  addGeneralThought(): void {
+    if (!this.path) return;
+    const t = this.newThought({});
+    this.host?.openThought(this.path, t.id, { thoughtId: t.id });
+  }
+
+  /** The live selection's thought (the "New thought" command), when the menu is open on one. */
+  thoughtFromMenu(): boolean {
+    if (!this.state.popover) return false;
+    this.thought();
+    return true;
   }
 
   copy(): void {
@@ -459,6 +869,14 @@ export class ReadingSession {
   get rootEl(): HTMLElement {
     return this.view.readingEl;
   }
+
+  get phoneButton(): boolean {
+    return !!this.host?.phone;
+  }
+
+  openNotebook(): void {
+    if (this.path) this.host?.openNotebook(this.path);
+  }
 }
 
 /** A selection's box: its bounding rect, or (when that is empty, as for a selection ending a line) its first line's. */
@@ -504,6 +922,8 @@ function Overlay({ session }: { session: ReadingSession }) {
           mode={mode}
           root={session.rootEl}
           onColor={(c) => session.color(c)}
+          onNote={(text) => session.note(text)}
+          onThought={() => session.thought()}
           onCopy={() => session.copy()}
           onDelete={() => session.delete()}
           onClose={() => session.closePopover(true)}
@@ -538,6 +958,13 @@ function Overlay({ session }: { session: ReadingSession }) {
           </p>
         )}
       </div>
+      {session.phoneButton && (
+        // On a phone the notebook is beside nothing: this button switches to it (and its Back button, here).
+        <button type="button" className="mn-fab" aria-label={`Open the notebook (${ui.count})`} onClick={() => session.openNotebook()}>
+          <span className="mn-fab-icon" aria-hidden="true" />
+          {ui.count > 0 && <span className="mn-fab-count">{ui.count}</span>}
+        </button>
+      )}
     </>
   );
 }
