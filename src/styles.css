@@ -1,0 +1,231 @@
+/* Marknest. The popover, highlight band and undo toast are adapted from Readside
+   (https://github.com/bilskyi/obsidian-readside), src/App.css and src/renderers/pdf/pdf.css.
+   Copyright (c) 2026 bilskyi. MIT License; see LICENSE. */
+
+.mn-reader {
+  /* Readside's highlight palette: the band is the colour's ink, the fill its light tone. Same in dark mode. */
+  --mn-yellow: #ffdd00;
+  --mn-green: #50c878;
+  --mn-blue: #50a0ff;
+  --mn-pink: #ff78b4;
+  --mn-purple: #aa78ff;
+  --mn-yellow-ink: #b38f00;
+  --mn-green-ink: #2e9d57;
+  --mn-blue-ink: #2f7fe0;
+  --mn-pink-ink: #e0559a;
+  --mn-purple-ink: #8a5ae6;
+  --mn-pencil: #d9483b;
+  --mn-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --mn-dur-med: 220ms;
+  --mn-dur-slow: 300ms;
+  /* Band thickness for body text (Readside's EPUB: 2px at 12px text, × 1.5 for 18px). */
+  --mn-band: 3px;
+}
+.theme-dark .mn-reader { --mn-pencil: #f07a6e; }
+
+/* ---------- Highlights: a layer of boxes under the text, inside the reading view's scroller ---------- */
+.markdown-preview-view.mn-host { position: relative; }
+.markdown-preview-view.mn-host > .markdown-preview-sizer { position: relative; z-index: 1; }
+.mn-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+/* An underline band in the highlight colour; hovered (or its menu open) the fill rises to cover the line;
+   a new one inks in left → right, line by line. */
+.mn-hl {
+  position: absolute;
+  border-radius: 2px;
+  --mn-ink: var(--mn-yellow-ink);
+  --mn-tone: var(--mn-yellow);
+  --mn-band-c: color-mix(in srgb, var(--mn-ink) 85%, transparent);
+  --mn-fill: color-mix(in srgb, var(--mn-tone) 40%, transparent);
+  background-image:
+    linear-gradient(var(--mn-fill), var(--mn-fill)),
+    linear-gradient(var(--mn-band-c), var(--mn-band-c));
+  background-repeat: no-repeat;
+  background-position: left bottom, left bottom;
+  background-size: 100% 0%, 100% var(--mn-band);
+  transition: background-size var(--mn-dur-med) var(--mn-ease-out);
+}
+.mn-hl-yellow { --mn-ink: var(--mn-yellow-ink); --mn-tone: var(--mn-yellow); }
+.mn-hl-green { --mn-ink: var(--mn-green-ink); --mn-tone: var(--mn-green); }
+.mn-hl-blue { --mn-ink: var(--mn-blue-ink); --mn-tone: var(--mn-blue); }
+.mn-hl-pink { --mn-ink: var(--mn-pink-ink); --mn-tone: var(--mn-pink); }
+.mn-hl-purple { --mn-ink: var(--mn-purple-ink); --mn-tone: var(--mn-purple); }
+.mn-hl.is-hover,
+.mn-hl.is-active { background-size: 100% 100%, 100% var(--mn-band); }
+.mn-hl.is-active { box-shadow: inset 0 -2px 0 var(--mn-pencil); }
+.mn-hl.is-new {
+  animation: mn-hl-ink var(--mn-dur-slow) var(--mn-ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+@keyframes mn-hl-ink {
+  from { background-size: 100% 0%, 0% var(--mn-band); }
+}
+.markdown-preview-view[data-mn-hover] .markdown-preview-sizer,
+.markdown-preview-view[data-mn-hover] .markdown-preview-sizer * { cursor: pointer; }
+@media (prefers-reduced-motion: reduce) {
+  .mn-hl { transition: none; }
+  .mn-hl.is-new { animation: none; }
+}
+@media (forced-colors: active) {
+  .mn-hl { forced-color-adjust: none; }
+}
+
+/* ---------- Selection popover (a dark HUD in both themes, as in Readside) ---------- */
+.mn-fixed-origin-probe {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.mn-popover {
+  z-index: var(--layer-popover, 30);
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  padding: 5px;
+  color: #fff;
+  font-family: var(--font-interface);
+  font-size: 13px;
+  line-height: 1.3;
+  background: rgba(36, 36, 38, 0.92);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-radius: 10px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 0 0 0.5px rgba(0, 0, 0, 0.4),
+    0 8px 28px rgba(0, 0, 0, 0.3);
+  animation: mn-popover-in 120ms ease-out;
+  transform-origin: center bottom;
+  user-select: none;
+}
+.mn-popover.below { transform-origin: center top; }
+@keyframes mn-popover-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+.mn-popover-row { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+.mn-popover-sep { width: 1px; height: 18px; margin: 0 4px; background: rgba(255, 255, 255, 0.18); flex: none; }
+/* Obsidian styles every button: these start from nothing. */
+.mn-ui .mn-popover button,
+.mn-ui .mn-toast button {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+.mn-ui .mn-popover .mn-popover-btn { color: #fff; padding: 4px 8px; border-radius: 6px; white-space: nowrap; }
+.mn-ui .mn-popover .mn-popover-btn:hover,
+.mn-ui .mn-popover .mn-popover-btn:focus-visible { background: rgba(255, 255, 255, 0.12); }
+.mn-ui .mn-popover .mn-popover-btn:focus-visible,
+.mn-ui .mn-popover .mn-dot:focus-visible { box-shadow: 0 0 0 2px var(--interactive-accent); }
+.mn-ui .mn-popover .mn-popover-btn.danger:hover { color: #ff6961; }
+.mn-dot-wrap { display: flex; gap: 4px; padding: 0 4px; }
+.mn-ui .mn-popover .mn-dot {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.25);
+}
+.mn-ui .mn-popover .mn-dot:hover { filter: brightness(1.1); }
+.mn-ui .mn-popover .mn-dot[aria-pressed='true'] { box-shadow: 0 0 0 2px rgba(36, 36, 38, 1), 0 0 0 4px #fff; }
+.mn-ui .mn-popover .mn-dot[aria-pressed='true']:focus-visible { box-shadow: 0 0 0 2px rgba(36, 36, 38, 1), 0 0 0 4px var(--interactive-accent); }
+.mn-dot-yellow { background: #ffdd00 !important; }
+.mn-dot-green { background: #50c878 !important; }
+.mn-dot-blue { background: #50a0ff !important; }
+.mn-dot-pink { background: #ff78b4 !important; }
+.mn-dot-purple { background: #aa78ff !important; }
+.mn-key-hint { font-size: 11px; opacity: 0.6; margin-left: 6px; }
+.mn-ui .mn-popover .mn-key-hint {
+  display: inline-block;
+  min-width: 16px;
+  padding: 0 4px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 4px;
+  line-height: 15px;
+  text-align: center;
+  opacity: 0.55;
+}
+.mn-popover-keys { margin: 0 4px 0 0 !important; }
+.mn-ui .mn-popover textarea {
+  display: block;
+  width: 260px;
+  min-height: 72px;
+  font: inherit;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  padding: 6px 8px;
+  resize: vertical;
+}
+.mn-ui .mn-popover textarea::placeholder { color: rgba(255, 255, 255, 0.45); }
+.mn-popover-hint { margin: 6px 2px 1px; font-size: 11px; color: rgba(255, 255, 255, 0.6); white-space: nowrap; }
+.mn-popover-note {
+  margin: 4px 6px 3px;
+  max-width: 320px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.75);
+  white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* Touch screens: keyboard hints mean nothing there, and a phone is narrower than the popover's row. */
+@media (pointer: coarse) {
+  .mn-ui .mn-popover .mn-key-hint,
+  .mn-key-hint { display: none; }
+  .mn-popover-row { flex-wrap: wrap; row-gap: 4px; }
+  .mn-ui .mn-popover .mn-popover-btn { padding: 8px 10px; }
+  .mn-popover-hint { white-space: normal; }
+}
+
+/* ---------- "Highlight deleted · Undo" ---------- */
+.mn-toasts {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--layer-popover, 30);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+.mn-toast {
+  margin: 0;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 10px 14px 10px 16px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-small);
+  border-radius: 8px;
+  box-shadow: var(--shadow-l);
+  border: 1px solid var(--background-modifier-border);
+  border-left: 3px solid var(--interactive-accent);
+  overflow-wrap: anywhere;
+}
+.mn-toast.mn-toast-undo { pointer-events: auto; display: flex; align-items: center; gap: 6px; }
+.mn-ui .mn-toast .mn-toast-undo-btn {
+  padding: 2px 6px;
+  margin: -2px 0;
+  border-radius: 5px;
+  font-weight: 600;
+  color: var(--text-accent);
+}
+.mn-ui .mn-toast .mn-toast-undo-btn:hover { background: var(--background-modifier-hover); }
+.mn-ui .mn-toast .mn-toast-undo-btn:focus-visible { box-shadow: 0 0 0 2px var(--interactive-accent); }

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+# Never commit a vault, notes or settings: tests use only the sample text in test/.
+*.vault/
+test-vault/
+.obsidian/
+data.json
+.env
+.check-public.local

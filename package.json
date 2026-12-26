@@ -1,0 +1,31 @@
+{
+  "name": "marknest",
+  "version": "0.1.0",
+  "description": "Highlights and notes in plain Markdown notes, kept inside the note itself.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node esbuild.config.mjs production",
+    "dev": "node esbuild.config.mjs --watch",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "check-public": "node scripts/check-public.mjs"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "jsdom": "31.0.0",
+    "obsidian": "1.12.3",
+    "typescript": "6.0.3",
+    "vitest": "5.1.0"
+  }
+}
