@@ -16,13 +16,36 @@ export interface MarknestSettings {
 /** SecretStorage ids: lowercase letters, digits and dashes. */
 const SECRET_ID = /^[a-z0-9-]*$/;
 
-/** The settings from data.json (anything else in it is dropped), each one checked; `target`: the default. */
+/** The settings this version reads and writes; anything else in data.json is another version's. */
+const KNOWN: readonly string[] = ['translateTarget', 'googleApiKeySecret'];
+/** A name that may hold a key, a token or a password: never kept from data.json, whichever version wrote it. */
+const SECRET_LIKE = /key|token|secret|passw|credential/i;
+
+/**
+ * The settings from data.json that this version reads, each one checked; `target`: the default. The rest
+ * is otherSettings.
+ */
 export function readSettings(raw: unknown, target: string): MarknestSettings {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   return {
     translateTarget: isLanguage(r.translateTarget) ? r.translateTarget : target,
     googleApiKeySecret: typeof r.googleApiKeySecret === 'string' && SECRET_ID.test(r.googleApiKeySecret) ? r.googleApiKeySecret : '',
   };
+}
+
+/**
+ * What else data.json holds: settings this version doesn't know (a later version's, or another feature's),
+ * written back as they were so that saving here never loses them. A name that may hold a key, a token or a
+ * password is dropped, so no key is ever kept in data.json.
+ */
+export function otherSettings(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  return Object.fromEntries(Object.entries(raw).filter(([k]) => !KNOWN.includes(k) && !SECRET_LIKE.test(k)));
+}
+
+/** What is written to data.json: the other settings as they were, and this version's own. */
+export function settingsData(s: MarknestSettings, other: Record<string, unknown>): Record<string, unknown> {
+  return { ...other, translateTarget: s.translateTarget, googleApiKeySecret: s.googleApiKeySecret };
 }
 
 export const SENT_TO_GOOGLE =

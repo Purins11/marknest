@@ -1,11 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { readSettings } from '../src/settings';
+import { otherSettings, readSettings, settingsData } from '../src/settings';
 import { languages, targetFor } from '../src/translate/languages';
 
 describe('settings (data.json)', () => {
-  it('keeps only the target and the secret’s name: anything else, such as a key, is dropped', () => {
+  it('reads only the target and the secret’s name', () => {
     const s = readSettings({ translateTarget: 'de', googleApiKeySecret: 'google-translate', googleApiKey: 'fake-value', extra: 1 }, 'ja');
     expect(s).toEqual({ translateTarget: 'de', googleApiKeySecret: 'google-translate' });
+  });
+
+  it('settings it doesn’t know are written back as they were, beside its own', () => {
+    const raw = { translateTarget: 'de', googleApiKeySecret: 'google-translate', readerZoom: 1.25, shelf: { sort: 'recent', hidden: ['a'] }, flag: false };
+    const other = otherSettings(raw);
+    expect(other).toEqual({ readerZoom: 1.25, shelf: { sort: 'recent', hidden: ['a'] }, flag: false });
+    const s = readSettings(raw, 'ja');
+    s.translateTarget = 'fr';
+    expect(settingsData(s, other)).toEqual({ readerZoom: 1.25, shelf: { sort: 'recent', hidden: ['a'] }, flag: false, translateTarget: 'fr', googleApiKeySecret: 'google-translate' });
+    // Its own always win over a stale copy among the others.
+    expect(settingsData(s, { translateTarget: 'xx' }).translateTarget).toBe('fr');
+  });
+
+  it('anything named like a key, token or password is never kept, so no key stays in data.json', () => {
+    const other = otherSettings({ googleApiKey: 'fake-value', deeplKey: 'fake', apiToken: 'fake', password: 'fake', fooSecret: 'fake', Credentials: {}, keep: 1 });
+    expect(other).toEqual({ keep: 1 });
+  });
+
+  it('nothing to keep from data.json that is no object; a __proto__ entry stays plain data', () => {
+    expect(otherSettings(null)).toEqual({});
+    expect(otherSettings('text')).toEqual({});
+    expect(otherSettings([1, 2])).toEqual({});
+    const other = otherSettings(JSON.parse('{"__proto__": {"polluted": true}, "keep": 1}'));
+    expect(Object.getPrototypeOf(other)).toBe(Object.prototype);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    const out = settingsData({ translateTarget: 'en', googleApiKeySecret: '' }, other);
+    expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+    expect(out.keep).toBe(1);
   });
 
   it('a value that can’t be right becomes the default', () => {

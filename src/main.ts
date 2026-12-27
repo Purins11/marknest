@@ -2,7 +2,7 @@ import { getLanguage, MarkdownView, Notice, Platform, Plugin, TFile, type Worksp
 import { NotebookHub } from './notebook/hub';
 import { NOTEBOOK_VIEW, NotebookView } from './notebook/view';
 import { ReadingSession, type Draft, type SessionHost } from './reader/session';
-import { MarknestSettingTab, readSettings, type MarknestSettings } from './settings';
+import { MarknestSettingTab, otherSettings, readSettings, settingsData, type MarknestSettings } from './settings';
 import { GoogleTranslator } from './translate/google';
 import { isLanguage, languages, targetFor } from './translate/languages';
 import type { TranslateHost } from './translate/types';
@@ -28,6 +28,8 @@ export default class MarknestPlugin extends Plugin {
   private withAction = new WeakSet<MarkdownView>();
   private actions: HTMLElement[] = [];
   settings!: MarknestSettings;
+  /** Settings in data.json that this version doesn't know: kept as they were (otherSettings). */
+  private otherData: Record<string, unknown> = {};
   private google = new GoogleTranslator({
     // Read from Obsidian's SecretStorage on every request; the settings hold only the secret's name.
     apiKey: () => {
@@ -53,7 +55,9 @@ export default class MarknestPlugin extends Plugin {
   };
 
   async onload(): Promise<void> {
-    this.settings = readSettings(await this.loadData(), targetFor(getLanguage()));
+    const data: unknown = await this.loadData();
+    this.settings = readSettings(data, targetFor(getLanguage()));
+    this.otherData = otherSettings(data);
     this.addSettingTab(new MarknestSettingTab(this.app, this, () => this.settings, () => this.saveSettings()));
     const fileAt = (path: string): TFile => {
       const f = this.app.vault.getAbstractFileByPath(path);
@@ -223,10 +227,9 @@ export default class MarknestPlugin extends Plugin {
     void this.store.flushAll();
   }
 
-  /** data.json: the target language and the key's secret name, never the key. */
+  /** data.json: the target language and the key's secret name, never the key; settings it doesn't know stay. */
   private async saveSettings(): Promise<void> {
-    const { translateTarget, googleApiKeySecret } = this.settings;
-    await this.saveData({ translateTarget, googleApiKeySecret });
+    await this.saveData(settingsData(this.settings, this.otherData));
   }
 
   /** Repairs every note whose block git left with conflict markers; `report`: says how many. */
