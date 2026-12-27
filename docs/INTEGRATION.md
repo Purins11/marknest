@@ -1,0 +1,50 @@
+# Bringing the book features into Marknest
+
+Marknest is to get the book features of the Readside fork: PDF and EPUB reading, highlights and boxes on PDF
+pages, text boxes, translation, the book notebook and book notes. The result is one plugin. This file holds
+the decisions and the way of working; `src/names.ts` holds the names.
+
+## Decisions
+
+1. **Book data lives in an ordinary vault folder**, one JSON file a book, as Readside keeps them. The folder
+   can be changed in the settings (`bookDataFolder`, default `Marknest data`). It is never inside the config
+   folder or a dot folder, and never inside the book notes folder, or around it.
+2. **Readside's data is imported by copying.** Readside's files are only read, never changed. Records keep
+   their ids, so an import run again adds nothing twice. Until the switch, Readside alone is used day to day.
+3. **Book notes are a new form**, with `cssclasses: [marknest]`, `[!mn-thought]` and `[!mn-note]` callouts and
+   `marknest-book` / `marknest-progress` properties. Their colours are in the plugin's styles.css: no snippet.
+4. **No offline translation at first.** Translation goes through one interface (a provider), so an offline
+   one can be added later; today it is Google Cloud Translation only.
+5. **Phones too.** Each stage ends with a list of what to check on an Android phone.
+6. **Stored field names are not unified.** Markdown notes keep Marknest's block format; books keep Readside's
+   book file format. Each is converted to one shared shape when it is shown, and back when it is saved.
+
+## Way of working
+
+- **First a note-only beta**, released and tagged from `main`. The book work then goes on in its own branch,
+  so a fix to the note features can be released at any time.
+- **The book features can be turned off** (`booksEnabled`). Off, nothing of them runs, and Marknest doesn't
+  take the opening of PDF or EPUB files.
+- **Adapted code says where it came from**: at the top of each file, the Readside file it comes from, the fork
+  commit it was taken at, and Readside's copyright line (`Copyright (c) 2026 bilskyi. MIT License; see
+  LICENSE.`). Readside's tests for that code come with it.
+- **Both plugins can be installed at once.** No view type, link action, CSS name, callout, property, folder
+  or window key of Marknest is one of Readside's (`test/names.test.ts`), and every rule in styles.css names
+  a Marknest class.
+- **Each stage stops** with a short report, the checks run, and the Android checks, before the next begins.
+- **This repository is public**: no personal notes, vault files, keys or private paths, and no test books
+  that are not free to share. `npm run check-public` runs before every commit and push. What the plugin
+  bundles is listed in `THIRD_PARTY_NOTICES`.
+
+## Stages
+
+0. Names reserved (`src/names.ts`), this plan.
+1. Note-only beta: release files, versions, tag.
+2. Book data folder and store (Readside's book file format).
+3. Import from Readside (copy, by id).
+4. PDF reader: highlights, thoughts, notebook, keys.
+5. Boxes and text boxes on PDF pages.
+6. EPUB.
+7. Translation in books (Google; the provider interface).
+8. Book notes.
+9. Switch over: the test vault, then the everyday vault, with a backup first.

@@ -1,4 +1,5 @@
 import { getLanguage, MarkdownView, Notice, Platform, Plugin, TFile, type WorkspaceLeaf } from 'obsidian';
+import { COMMAND } from './names';
 import { NotebookHub } from './notebook/hub';
 import { NOTEBOOK_VIEW, NotebookView } from './notebook/view';
 import { ReadingSession, type Draft, type SessionHost } from './reader/session';
@@ -95,12 +96,12 @@ export default class MarknestPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.syncViews()));
 
     this.addCommand({
-      id: 'open-notebook',
+      id: COMMAND.openNotebook,
       name: 'Open notebook',
       callback: () => void this.openNotebook(this.hub.get().path ?? this.app.workspace.getActiveFile()?.path ?? null),
     });
     this.addCommand({
-      id: 'new-thought',
+      id: COMMAND.newThought,
       name: 'New thought',
       checkCallback: (checking) => {
         const view = this.app.workspace.getActiveViewOfType(MarkdownView);
@@ -137,7 +138,7 @@ export default class MarknestPlugin extends Plugin {
       if (stopped.some(Boolean)) void this.repairAll(false);
     });
     this.addCommand({
-      id: 'repair-git-conflicts',
+      id: COMMAND.repairGitConflicts,
       name: 'Repair git conflicts in highlights',
       callback: () => void this.repairAll(true),
     });

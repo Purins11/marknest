@@ -1,6 +1,7 @@
 import { ItemView, MarkdownRenderer, type App, type WorkspaceLeaf } from 'obsidian';
 import { useEffect, useMemo, useReducer, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { VIEW } from '../names';
 import type { ReadingSession } from '../reader/session';
 import type { NoteStore } from '../store/noteStore';
 import { asHighlight, asThought, type Highlight, type Thought } from '../store/types';
@@ -9,7 +10,7 @@ import type { NotebookHub } from './hub';
 import { notebookGroups } from './model';
 import { NotebookPanel, type NotebookActions } from './NotebookPanel';
 
-export const NOTEBOOK_VIEW = 'marknest-notebook';
+export const NOTEBOOK_VIEW = VIEW.notebook;
 
 /** What the notebook needs from the plugin. */
 export interface NotebookDeps {
