@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "paths": { "obsidian": ["./obsidian-mock.ts"] }
+  },
+  "include": ["./**/*.ts", "./**/*.tsx", "../../src/books/env.d.ts"]
+}

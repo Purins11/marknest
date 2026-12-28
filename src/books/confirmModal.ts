@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/backend/confirmModal.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: ConfirmOptions is defined here, and the message is a list of lines, a paragraph each.
+// Changed for Marknest: ConfirmOptions is defined here, and the message may be a list of lines, a paragraph each.
 import { Modal, type App } from 'obsidian';
 
 export interface ConfirmOptions {
@@ -17,9 +17,9 @@ class ConfirmModal extends Modal {
   private readonly opts: ConfirmOptions;
   private readonly done: (ok: boolean) => void;
 
-  constructor(app: App, lines: readonly string[], opts: ConfirmOptions, done: (ok: boolean) => void) {
+  constructor(app: App, message: string | readonly string[], opts: ConfirmOptions, done: (ok: boolean) => void) {
     super(app);
-    this.lines = lines;
+    this.lines = typeof message === 'string' ? [message] : message;
     this.opts = opts;
     this.done = done;
   }
@@ -63,6 +63,6 @@ class ConfirmModal extends Modal {
 }
 
 /** A question in an Obsidian modal; any way of closing it other than OK is "no". */
-export function confirmModal(app: App, lines: readonly string[], opts: ConfirmOptions): Promise<boolean> {
-  return new Promise((resolve) => new ConfirmModal(app, lines, opts, resolve).open());
+export function confirmModal(app: App, message: string | readonly string[], opts: ConfirmOptions): Promise<boolean> {
+  return new Promise((resolve) => new ConfirmModal(app, message, opts, resolve).open());
 }

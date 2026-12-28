@@ -1,10 +1,25 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/test/helpers.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: the plugin folder, and only what the book store's tests use.
+// Changed for Marknest: Marknest’s plugin folder and manifest; MemoryAdapter comes from memoryAdapter.ts.
+import { App } from 'obsidian';
 import { MemoryAdapter } from './memoryAdapter';
 
 export const ROOT = '.obsidian/plugins/marknest';
+
+export const manifest = {
+  id: 'marknest',
+  name: 'Marknest',
+  version: '0.1.0',
+  minAppVersion: '1.8.0',
+  description: 'test',
+  author: 'Marknest',
+  isDesktopOnly: true,
+};
+
+export function makeApp(): App {
+  return new App();
+}
 
 /** A bare adapter with the plugin folder in place, as Obsidian has it for an installed plugin. */
 export function pluginAdapter(): MemoryAdapter {

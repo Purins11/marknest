@@ -1,41 +1,60 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
  * Code taken from Readside says where it came from (docs/INTEGRATION.md): the Readside file, the commit of the
- * fork it was taken at, Readside's copyright line, and what Marknest changed.
+ * fork it was taken at, Readside's copyright line, and what Marknest changed. These are Marknest's own files
+ * among the book code; every other file under src/books and test/books is adapted.
  */
-const ADAPTED = [
-  ...['src/books/model', 'src/books/store'].flatMap((d) => readdirSync(d).map((f) => join(d, f).replace(/\\/g, '/'))),
-  'src/books/recoveryNotice.ts',
-  'src/books/confirmModal.ts',
-  ...['bookStore', 'shelfStore', 'dataFolder', 'syncMerge'].map((t) => `test/books/${t}.test.ts`),
-  'test/books/memoryAdapter.ts',
-  'test/books/helpers.ts',
-];
+const OWN = new Set([
+  'src/books/env.d.ts',
+  'src/books/feature.ts',
+  'src/books/importReadside.ts',
+  'src/books/settings.ts',
+  'src/books/styles.ts',
+  'test/books/bookSettings.test.ts',
+  'test/books/feature.test.ts',
+  'test/books/importReadside.test.ts',
+  'test/books/provenance.test.ts',
+  'test/books/readerEntry.ts',
+]);
+const AT = /^at commit [0-9a-f]{7,40}: (src|obsidian\/src|obsidian\/test)\/[\w/.-]+\.(tsx?|css)( \(\w+\))?\.$/;
 const HEADER = [
-  /^\/\/ Adapted from Readside \(https:\/\/github\.com\/bilskyi\/obsidian-readside\), as changed in a personal fork$/,
-  /^\/\/ at commit [0-9a-f]{7,40}: (src|obsidian\/src|obsidian\/test)\/[\w/.-]+\.tsx?( \(\w+\))?\.$/,
-  /^\/\/ Copyright \(c\) 2026 bilskyi\. MIT License; see LICENSE\.$/,
-  /^\/\/ Changed for Marknest: \S/,
+  /^Adapted from Readside \(https:\/\/github\.com\/bilskyi\/obsidian-readside\), as changed in a personal fork$/,
+  AT,
+  /^Copyright \(c\) 2026 bilskyi\. MIT License; see LICENSE\.$/,
+  /^Changed for Marknest: \S/,
 ];
 
-/** Every .ts and .tsx file under `dir`. */
-function sources(dir: string): string[] {
+/** The header's four lines: `// …` in code, ` * …` in the comment that opens a stylesheet. */
+function headerLines(file: string): string[] {
+  const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+  if (file.endsWith('.css')) {
+    expect(lines[0], `${file}:1`).toBe('/*');
+    expect(lines[5], `${file}:6`).toBe(' */');
+    return lines.slice(1, 5).map((l) => l.replace(/^ \* /, ''));
+  }
+  return lines.slice(0, 4).map((l) => l.replace(/^\/\/ /, ''));
+}
+
+/** Every .ts, .tsx (and with `css`, .css) file under `dir`. */
+function sources(dir: string, css = false): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const p = `${dir}/${e.name}`;
-    return e.isDirectory() ? sources(p) : /\.tsx?$/.test(e.name) ? [p] : [];
+    return e.isDirectory() ? sources(p, css) : (css ? /\.(tsx?|css)$/ : /\.tsx?$/).test(e.name) ? [p] : [];
   });
 }
 
+const ADAPTED = [...sources('src/books', true), ...sources('test/books', true)].filter((f) => !OWN.has(f));
+
 describe('code adapted from Readside', () => {
   it('names its Readside file, the fork commit, the copyright and what changed', () => {
-    expect(ADAPTED.length).toBeGreaterThan(12);
-    for (const f of ADAPTED) {
-      const lines = readFileSync(f, 'utf8').split(/\r?\n/);
-      HEADER.forEach((re, i) => expect(lines[i], `${f}:${i + 1}`).toMatch(re));
-    }
+    expect(ADAPTED.length).toBeGreaterThan(150);
+    for (const f of ADAPTED) headerLines(f).forEach((line, i) => expect(line, `${f}:${i + 1}`).toMatch(HEADER[i]));
+  });
+
+  it('Marknest’s own files are there, and none of them says it is adapted', () => {
+    for (const f of OWN) expect(readFileSync(f, 'utf8').split(/\r?\n/).slice(0, 4).join('\n'), f).not.toMatch(/Adapted from Readside/);
   });
 
   it('every file that says it is adapted from Readside keeps Readside’s copyright line', () => {

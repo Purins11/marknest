@@ -1,7 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as names from '../src/names';
-import { BLOCK_MARK, BOOK_FOLDER, BOOK_SETTING, CALLOUT, COMMAND, CSS, PLUGIN_ID, PROPERTY, PROTOCOL_ACTION, UNLOADING_KEY, VIEW } from '../src/names';
+import { SCOPE } from '../src/books/css/scope';
+import { PROTOCOL_ACTION as PROTOCOL_ACTION_IN_LINKS } from '../src/books/identity';
+import { BLOCK_MARK, BOOK_FOLDER, BOOK_SETTING, CALLOUT, COMMAND, CSS, PLUGIN_ID, PROPERTY, PROTOCOL_ACTION, STORAGE, UNLOADING_KEY, VIEW } from '../src/names';
 import { otherSettings, readSettings, settingsData } from '../src/settings';
 import { HEADER } from '../src/store/format';
 
@@ -24,7 +27,7 @@ const READSIDE_NAMES = [
   'Margin',
   '__margin-reader-unloading',
 ];
-const READSIDE_PREFIXES = ['margin-', 'rs-', 'readside-', '__margin'];
+const READSIDE_PREFIXES = ['margin-', 'margin.', 'rs-', 'readside-', '__margin'];
 
 /** Every string in the names module. */
 function allNames(v: unknown = names): string[] {
@@ -58,6 +61,23 @@ describe('Marknest’s names (src/names.ts)', () => {
     expect(readFileSync('src/notebook/view.tsx', 'utf8')).toContain('export const NOTEBOOK_VIEW = VIEW.notebook;');
     expect(readFileSync('src/main.ts', 'utf8')).not.toMatch(/\bid:\s*['"`]/);
     expect(HEADER.startsWith(`${BLOCK_MARK} `)).toBe(true);
+  });
+
+  it('the book reader takes its names from here: view type, scope class, links, commands, stored keys', () => {
+    // (Read as text, as above: the reader's view needs Obsidian's FileView.)
+    const view = readFileSync('src/books/view/MarginView.tsx', 'utf8');
+    expect(view).toContain('export const VIEW_TYPE = VIEW.reader;');
+    expect(view).toContain('el.className = CSS.bookScope;');
+    expect(SCOPE).toBe(`.${CSS.bookScope}`);
+    expect(PROTOCOL_ACTION_IN_LINKS).toBe(PROTOCOL_ACTION);
+    expect(readFileSync('src/books/commands.ts', 'utf8')).not.toMatch(/\bid:\s*['"`]/);
+    for (const k of Object.values(STORAGE)) expect(k.startsWith(`${PLUGIN_ID}.books.`), k).toBe(true);
+    const reader = (readdirSync('src/books', { recursive: true }) as string[])
+      .filter((f) => /\.(ts|tsx)$/.test(f))
+      .map((f) => readFileSync(join('src/books', f), 'utf8'))
+      .join('\n');
+    expect(reader).not.toMatch(/localStorage\.\w+\(\s*['"`]/);
+    expect(reader).not.toMatch(/['"`]\.?margin-app\b/);
   });
 
   it('command ids are all different', () => {

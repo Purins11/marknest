@@ -42,9 +42,11 @@ the decisions and the way of working; `src/names.ts` holds the names.
 1. Note-only beta: release files, versions, tag.
 2. Book data folder and store (Readside's book file format).
 3. Import from Readside (copy, by id).
-4. PDF reader: highlights, thoughts, notebook, keys.
-5. Boxes and text boxes on PDF pages.
+4. PDF reader: highlights, thoughts, notebook, keys, and boxes and text boxes on PDF pages (built into the
+   reader, and already in imported books). 4a brings the code and its tests, not reachable yet; 4b opens it
+   from Marknest.
+5. (Taken into 4 and 8.)
 6. EPUB.
 7. Translation in books (Google; the provider interface).
-8. Book notes.
+8. Book notes, with the boxes' pictures in them. Then the shelf and covers, a stage of their own.
 9. Switch over: the test vault, then the everyday vault, with a backup first.

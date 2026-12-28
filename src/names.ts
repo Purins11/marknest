@@ -88,6 +88,19 @@ export const BOOK_FOLDER = {
   notes: 'Marknest',
 } as const;
 
+/**
+ * What the book reader keeps in localStorage, per device: whether the notebook and the contents are open and
+ * how wide, focus mode, and the first-thought hint once dismissed.
+ */
+export const STORAGE = {
+  focus: 'marknest.books.focus',
+  notebookOpen: 'marknest.books.notebook.open',
+  notebookWidth: 'marknest.books.notebook.width',
+  contentsOpen: 'marknest.books.contents.open',
+  contentsWidth: 'marknest.books.contents.width',
+  hintDismissed: 'marknest.books.hint.firstThought.dismissed',
+} as const;
+
 /** Reserved: the window key that hands the book reader over to the next build when the plugin updates. */
 export const UNLOADING_KEY = '__marknest-unloading';
 
