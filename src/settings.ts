@@ -1,9 +1,11 @@
 // Settings → Marknest. The Google key setting follows the Readside fork's obsidian/src/settings.ts (Readside:
 // https://github.com/bilskyi/obsidian-readside). Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-import { PluginSettingTab, SecretComponent, Setting, type App, type Plugin } from 'obsidian';
+import { Notice, PluginSettingTab, SecretComponent, Setting, type App, type Plugin } from 'obsidian';
+import type { FolderMoved } from './books/feature';
+import { BOOK_KEYS, bookFolderError, movedMessage, normalizeFolder, readBookSettings, type BookSettings } from './books/settings';
 import { isLanguage, languages } from './translate/languages';
 
-export interface MarknestSettings {
+export interface MarknestSettings extends BookSettings {
   /** The language Translate translates into (Google's code). */
   translateTarget: string;
   /**
@@ -17,7 +19,7 @@ export interface MarknestSettings {
 const SECRET_ID = /^[a-z0-9-]*$/;
 
 /** The settings this version reads and writes; anything else in data.json is another version's. */
-const KNOWN: readonly string[] = ['translateTarget', 'googleApiKeySecret'];
+const KNOWN: readonly string[] = ['translateTarget', 'googleApiKeySecret', ...BOOK_KEYS];
 /** A name that may hold a key, a token or a password: never kept from data.json, whichever version wrote it. */
 const SECRET_LIKE = /key|token|secret|passw|credential/i;
 
@@ -30,6 +32,7 @@ export function readSettings(raw: unknown, target: string): MarknestSettings {
   return {
     translateTarget: isLanguage(r.translateTarget) ? r.translateTarget : target,
     googleApiKeySecret: typeof r.googleApiKeySecret === 'string' && SECRET_ID.test(r.googleApiKeySecret) ? r.googleApiKeySecret : '',
+    ...readBookSettings(r),
   };
 }
 
@@ -45,7 +48,13 @@ export function otherSettings(raw: unknown): Record<string, unknown> {
 
 /** What is written to data.json: the other settings as they were, and this version's own. */
 export function settingsData(s: MarknestSettings, other: Record<string, unknown>): Record<string, unknown> {
-  return { ...other, translateTarget: s.translateTarget, googleApiKeySecret: s.googleApiKeySecret };
+  return {
+    ...other,
+    translateTarget: s.translateTarget,
+    googleApiKeySecret: s.googleApiKeySecret,
+    booksEnabled: s.booksEnabled,
+    bookDataFolder: s.bookDataFolder,
+  };
 }
 
 export const SENT_TO_GOOGLE =
@@ -54,12 +63,29 @@ export const SENT_TO_GOOGLE =
 export const GOOGLE_KEY_DESC =
   'Choose or create a secret holding your Cloud Translation API key. Obsidian keeps the key; Marknest saves only the secret’s name.';
 
+/** What the settings tab does to the books (main.ts). */
+export interface BooksSettingHost {
+  /** Turns the books on or off and saves it; returns why they can't go on (the folder), or null. */
+  setEnabled(on: boolean): Promise<string | null>;
+  /** Moves the book data to `folder` (normalised) and saves it there; throws when it can't. */
+  move(folder: string): Promise<FolderMoved>;
+  /** The books folder in use, or null when the books are off. */
+  inUse(): string | null;
+}
+
+export const BOOKS_DESC =
+  'PDF and EPUB books, still being built: for now Marknest only keeps their data. Off, nothing of the books runs.';
+export const BOOK_FOLDER_DESC =
+  'The vault folder of the book data, one file a book in its books folder, so Obsidian Sync carries it. ' +
+  'Move copies the files there, checks every copy, then switches; the folder they were in stays as it was.';
+
 export class MarknestSettingTab extends PluginSettingTab {
   constructor(
     app: App,
     plugin: Plugin,
     private readonly settings: () => MarknestSettings,
     private readonly save: () => Promise<void>,
+    private readonly books: BooksSettingHost,
   ) {
     super(app, plugin);
   }
@@ -89,6 +115,54 @@ export class MarknestSettingTab extends PluginSettingTab {
           if (!SECRET_ID.test(id)) return;
           s.googleApiKeySecret = id;
           await this.save();
+        }),
+      );
+    this.displayBooks(containerEl, s);
+  }
+
+  private displayBooks(containerEl: HTMLElement, s: MarknestSettings): void {
+    new Setting(containerEl).setName('Books').setHeading();
+    new Setting(containerEl)
+      .setName('Books (in development)')
+      .setDesc(BOOKS_DESC)
+      .addToggle((t) =>
+        t.setValue(s.booksEnabled).onChange(async (on) => {
+          const error = await this.books.setEnabled(on);
+          if (error) new Notice(`Marknest can’t turn the books on: ${error}`, 0);
+          this.display();
+        }),
+      );
+    const inUse = this.books.inUse();
+    let typed = s.bookDataFolder;
+    new Setting(containerEl)
+      .setName('Book data folder')
+      .setDesc(inUse ? `${BOOK_FOLDER_DESC} In use: ${inUse}.` : BOOK_FOLDER_DESC)
+      .addText((t) =>
+        t
+          .setPlaceholder(s.bookDataFolder)
+          .setValue(s.bookDataFolder)
+          .onChange((v) => {
+            typed = v;
+          }),
+      )
+      .addButton((b) =>
+        b.setButtonText('Move').onClick(async () => {
+          const to = normalizeFolder(typed);
+          if (to === s.bookDataFolder) return;
+          const error = bookFolderError(to, this.app.vault.configDir);
+          if (error) {
+            new Notice(error, 0);
+            return;
+          }
+          const from = s.bookDataFolder;
+          b.setDisabled(true);
+          try {
+            const moved = await this.books.move(to);
+            new Notice(moved ? movedMessage(moved) : `Marknest keeps the book data in ${to} now.`, 0);
+          } catch (e) {
+            new Notice(`Marknest couldn’t move the book data to ${to}: ${String(e)} It stays in ${from}.`, 0);
+          }
+          this.display();
         }),
       );
   }

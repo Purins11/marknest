@@ -1,9 +1,12 @@
-import { getLanguage, MarkdownView, Notice, Platform, Plugin, TFile, type WorkspaceLeaf } from 'obsidian';
+import { getLanguage, MarkdownView, normalizePath, Notice, Platform, Plugin, TFile, type WorkspaceLeaf } from 'obsidian';
+import { BookFeature } from './books/feature';
+import { readBookSettings } from './books/settings';
+import type { MoveAdapter } from './books/store/booksFolder';
 import { COMMAND } from './names';
 import { NotebookHub } from './notebook/hub';
 import { NOTEBOOK_VIEW, NotebookView } from './notebook/view';
 import { ReadingSession, type Draft, type SessionHost } from './reader/session';
-import { MarknestSettingTab, otherSettings, readSettings, settingsData, type MarknestSettings } from './settings';
+import { MarknestSettingTab, otherSettings, readSettings, settingsData, type BooksSettingHost, type MarknestSettings } from './settings';
 import { GoogleTranslator } from './translate/google';
 import { isLanguage, languages, targetFor } from './translate/languages';
 import type { TranslateHost } from './translate/types';
@@ -20,6 +23,7 @@ import type { Thought } from './store/types';
  * Stage 2: notes on highlights, thoughts (on a highlight, a paragraph or the whole note), and the notebook
  * beside the note (on a phone, a button away).
  * Stage 3: Translate, with Google Cloud Translation (the key in Obsidian's SecretStorage).
+ * Books (in development, off by default): their data, kept by Readside's book store (books/feature.ts).
  */
 export default class MarknestPlugin extends Plugin {
   store!: NoteStore;
@@ -48,6 +52,21 @@ export default class MarknestPlugin extends Plugin {
     },
     languages,
   };
+  /** The books: on or off (Settings → Books); off, nothing of them runs. */
+  private books!: BookFeature;
+  private booksSetting: BooksSettingHost = {
+    setEnabled: async (on) => {
+      if (on) {
+        const error = this.books.start(this.settings.bookDataFolder);
+        if (error) return error;
+      } else await this.books.stop();
+      this.settings.booksEnabled = on;
+      await this.saveSettings();
+      return null;
+    },
+    move: (folder) => this.books.moveTo(this.settings.bookDataFolder, folder),
+    inUse: () => this.books.booksDir,
+  };
   private host: SessionHost = {
     openThought: (path, id, draft) => this.openThought(path, id, draft),
     openNotebook: (path, focusId) => void this.openNotebook(path, focusId),
@@ -59,7 +78,29 @@ export default class MarknestPlugin extends Plugin {
     const data: unknown = await this.loadData();
     this.settings = readSettings(data, targetFor(getLanguage()));
     this.otherData = otherSettings(data);
-    this.addSettingTab(new MarknestSettingTab(this.app, this, () => this.settings, () => this.saveSettings()));
+    this.books = new BookFeature({
+      adapter: this.app.vault.adapter as MoveAdapter,
+      root: normalizePath(`${this.app.vault.configDir}/plugins/${this.manifest.id}`),
+      configDir: this.app.vault.configDir,
+      pathExists: (p) => this.app.vault.getAbstractFileByPath(p) !== null,
+      notice: (m) => new Notice(m, 0),
+      saveFolder: async (folder) => {
+        const previous = this.settings.bookDataFolder;
+        this.settings.bookDataFolder = folder;
+        try {
+          await this.saveSettings();
+        } catch (e) {
+          this.settings.bookDataFolder = previous;
+          throw e;
+        }
+      },
+    });
+    if (this.settings.booksEnabled) {
+      const error = this.books.start(this.settings.bookDataFolder);
+      // data.json edited by hand, or from another device: the books stay off until a folder that can be used is chosen.
+      if (error) new Notice(`Marknest’s books are off: ${error} Choose another folder in Settings → Marknest → Book data folder.`, 0);
+    }
+    this.addSettingTab(new MarknestSettingTab(this.app, this, () => this.settings, () => this.saveSettings(), this.booksSetting));
     const fileAt = (path: string): TFile => {
       const f = this.app.vault.getAbstractFileByPath(path);
       if (!(f instanceof TFile)) throw new Error(`${path} isn't in the vault`);
@@ -125,6 +166,8 @@ export default class MarknestPlugin extends Plugin {
 
     this.registerEvent(
       this.app.vault.on('modify', (f) => {
+        // A book file another device changed (Obsidian Sync): merged in, when the books are on.
+        this.books.fileChanged(f.path);
         if (!(f instanceof TFile) || f.extension !== 'md') return;
         if (this.isWatched(f.path)) void this.store.reload(f.path);
         // git (a pull, a merge) left conflict markers in a note's block: repaired at once, open or not.
@@ -144,6 +187,8 @@ export default class MarknestPlugin extends Plugin {
     });
     this.registerEvent(
       this.app.vault.on('rename', (f, oldPath) => {
+        // A book's file (or a folder of them) moved: its book follows, when the books are on.
+        void this.books.renamed(f.path, oldPath);
         if (!(f instanceof TFile)) return;
         this.store.rename(oldPath, f.path);
         this.hub.renamed(oldPath, f.path);
@@ -152,8 +197,29 @@ export default class MarknestPlugin extends Plugin {
     );
     this.registerEvent(
       this.app.vault.on('delete', (f) => {
+        void this.books.deleted(f.path);
         if (f.path === this.hub.get().path) this.hub.showNote(null);
       }),
+    );
+    this.registerEvent(this.app.vault.on('create', (f) => this.books.fileChanged(f.path)));
+  }
+
+  /**
+   * data.json changed outside this Obsidian (Obsidian Sync). The book settings chosen on the other device are
+   * kept in the settings, so a save here doesn't put the old ones back, and are used from the next start;
+   * until then this device's books stay as they are.
+   */
+  async onExternalSettingsChange(): Promise<void> {
+    const data: unknown = await this.loadData();
+    const next = readBookSettings(data && typeof data === 'object' ? (data as Record<string, unknown>) : {});
+    const s = this.settings;
+    if (next.booksEnabled === s.booksEnabled && next.bookDataFolder === s.bookDataFolder) return;
+    s.booksEnabled = next.booksEnabled;
+    s.bookDataFolder = next.bookDataFolder;
+    const now = this.books.booksDir ? `its books stay in ${this.books.booksDir}` : 'its books stay off';
+    new Notice(
+      `Marknest’s book settings were changed on another device (books ${next.booksEnabled ? 'on' : 'off'}, data in ${next.bookDataFolder}). Restart Obsidian to use them here; until then ${now}.`,
+      0,
     );
   }
 
@@ -226,6 +292,7 @@ export default class MarknestPlugin extends Plugin {
     this.actions = [];
     this.google.clear();
     void this.store.flushAll();
+    void this.books.stop();
   }
 
   /** data.json: the target language and the key's secret name, never the key; settings it doesn't know stay. */

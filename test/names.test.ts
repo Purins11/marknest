@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as names from '../src/names';
 import { BLOCK_MARK, BOOK_FOLDER, BOOK_SETTING, CALLOUT, COMMAND, CSS, PLUGIN_ID, PROPERTY, PROTOCOL_ACTION, UNLOADING_KEY, VIEW } from '../src/names';
-import { otherSettings } from '../src/settings';
+import { otherSettings, readSettings, settingsData } from '../src/settings';
 import { HEADER } from '../src/store/format';
 
 /**
@@ -65,9 +65,10 @@ describe('Marknest’s names (src/names.ts)', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('the book settings are kept by a version without them, and are none of today’s', () => {
-    const raw = Object.fromEntries(Object.values(BOOK_SETTING).map((k) => [k, 'x']));
-    expect(otherSettings(raw)).toEqual(raw);
+  it('the book settings come back from data.json as they went in, and are none of the note settings', () => {
+    const raw = { [BOOK_SETTING.enabled]: true, [BOOK_SETTING.dataFolder]: 'Books/data', [BOOK_SETTING.notesFolder]: 'Books/notes' };
+    const back = settingsData(readSettings(raw, 'en'), otherSettings(raw));
+    for (const [k, v] of Object.entries(raw)) expect(back[k], k).toEqual(v);
     expect(Object.values(BOOK_SETTING)).not.toContain('translateTarget');
     expect(Object.values(BOOK_SETTING)).not.toContain('googleApiKeySecret');
   });

@@ -1,0 +1,65 @@
+// The book settings and the rules for the data folder. The folder rules' cases follow the Readside fork's
+// obsidian/test/dataFolder.test.ts at commit 51f9634 (dataFolderError and overlapError); Readside:
+// https://github.com/bilskyi/obsidian-readside. Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
+import { describe, expect, it } from 'vitest';
+import { recoveryMessage } from '../../src/books/recoveryNotice';
+import { BOOK_DEFAULTS, bookFolderError, movedMessage, normalizeFolder, readBookSettings } from '../../src/books/settings';
+import { BOOK_FOLDER } from '../../src/names';
+
+describe('the book settings', () => {
+  it('start off, with the data in Marknest data', () => {
+    expect(BOOK_DEFAULTS).toEqual({ booksEnabled: false, bookDataFolder: 'Marknest data' });
+    expect(readBookSettings({})).toEqual(BOOK_DEFAULTS);
+  });
+
+  it('are on only when data.json says true; a folder is normalised, and none that is nothing', () => {
+    expect(readBookSettings({ booksEnabled: true, bookDataFolder: ' 99 system//Books data/ ' })).toEqual({ booksEnabled: true, bookDataFolder: '99 system/Books data' });
+    expect(readBookSettings({ booksEnabled: 'true', bookDataFolder: '' }).booksEnabled).toBe(false);
+    for (const folder of ['', '/', ' . ', 7, null]) expect(readBookSettings({ bookDataFolder: folder }).bookDataFolder).toBe(BOOK_FOLDER.data);
+  });
+
+  it('normalizeFolder makes a vault path of what was typed', () => {
+    expect(normalizeFolder('a\\b\\ c ')).toBe('a/b/c');
+    expect(normalizeFolder('./a/../b/')).toBe('a/b');
+  });
+});
+
+describe('bookFolderError', () => {
+  it('accepts ordinary vault folders', () => {
+    expect(bookFolderError('Marknest data', '.obsidian')).toBeNull();
+    expect(bookFolderError('99 system/Marknest data', '.obsidian')).toBeNull();
+    expect(bookFolderError('Marknest notes', '.obsidian')).toBeNull();
+  });
+
+  it('refuses no folder, the config folder, dot folders, and the book notes folder either way round', () => {
+    expect(bookFolderError('', '.obsidian')).toMatch('Choose a folder');
+    expect(bookFolderError('.obsidian', '.obsidian')).toMatch('config folder');
+    expect(bookFolderError('.obsidian/x', '.obsidian')).toMatch('config folder');
+    expect(bookFolderError('my config/x', 'my config')).toMatch('config folder');
+    expect(bookFolderError('a/.hidden', '.obsidian')).toMatch('starts with a dot');
+    expect(bookFolderError('Marknest', '.obsidian')).toMatch('one inside the other');
+    expect(bookFolderError('Marknest/data', '.obsidian')).toMatch('one inside the other');
+    expect(bookFolderError('03 notebook', '.obsidian', '03 notebook/Marknest')).toMatch('one inside the other');
+  });
+});
+
+describe('messages', () => {
+  it('the Notice after a move says what moved and where the originals are', () => {
+    expect(movedMessage({ books: 1, annotations: 2, thoughts: 1, from: 'A/books', to: 'B/books', setAside: null })).toBe(
+      'Marknest moved 1 book (2 highlights, 1 thought) to B/books, and checked every copy. The originals stay in A/books.',
+    );
+    expect(movedMessage({ books: 2, annotations: 1, thoughts: 0, from: 'A/books', to: 'B/books', setAside: 'B/books.before-x' })).toMatch(
+      /^Marknest moved 2 books \(1 highlight, 0 thoughts\).* What was already in B\/books is kept as B\/books\.before-x\.$/,
+    );
+  });
+
+  it('a repair on load is named, as Marknest', () => {
+    expect(recoveryMessage({ kind: 'book-kept-aside', bookId: 'b', name: 'A book', keptAs: 'x.corrupt' })).toMatch(/^Marknest: the saved highlights .*“A book”/);
+    expect(recoveryMessage({ kind: 'index-rebuilt', keptAs: 'i.corrupt', books: [{ bookId: 'b', name: 'A' }] })).toMatch(/^Marknest’s index .* opened in Marknest\.$/);
+    expect(recoveryMessage({ kind: 'orphans-swept', books: [{ bookId: 'b', name: 'A' }] })).toMatch(/^Marknest found 1 book/);
+    for (const kind of ['book-kept-aside', 'backup-restored', 'index-rebuilt', 'orphans-swept'] as const) {
+      const e = { kind, bookId: 'b', name: 'A', keptAs: 'k', backup: 'bk', books: [] };
+      expect(recoveryMessage(e as never)).not.toMatch(/Readside|Margin/);
+    }
+  });
+});
