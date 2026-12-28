@@ -5,6 +5,20 @@
 // Readside fork's obsidian/src/main.ts at commit 51f9634 (bookFileChanged, booksFolderEvent, onRenamed,
 // onDeleted, moveDataFolder). Readside: https://github.com/bilskyi/obsidian-readside.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
+// The import from Readside (importReadside) is Marknest's own.
+import {
+  applyImport,
+  checkImport,
+  importedMessage,
+  nothingMessage,
+  nothingToImport,
+  planImport,
+  planLines,
+  type ImportAdapter,
+  type ImportPlaces,
+  type ImportPlan,
+  type ImportRefused,
+} from './importReadside';
 import { recoveryMessage } from './recoveryNotice';
 import { bookFolderError } from './settings';
 import { BookStore, type StoreOptions } from './store/bookStore';
@@ -13,7 +27,7 @@ import { MarginError } from './store/errors';
 
 export interface BookHost {
   /** The vault's adapter (`app.vault.adapter`). */
-  adapter: MoveAdapter;
+  adapter: MoveAdapter & ImportAdapter;
   /** The plugin's folder: the index and the backups, which belong to this device. */
   root: string;
   /** Obsidian's config folder (`app.vault.configDir`). */
@@ -24,6 +38,8 @@ export interface BookHost {
   notice(message: string): void;
   /** Saves the data folder setting. In a move it runs after the copy is checked, before the switch. */
   saveFolder(folder: string): Promise<void>;
+  /** Asks the user (a modal): true for OK. */
+  confirm(title: string, lines: string[], okLabel: string): Promise<boolean>;
 }
 
 /** What a move did: null when nothing was copied (the folder was the same, or there were no book files yet). */
@@ -32,6 +48,10 @@ export type FolderMoved = BooksMoved | null;
 export class BookFeature {
   private store: BookStore | null = null;
   private ready: Promise<void> = Promise.resolve();
+  /** The data folder while the books are on (also while an import has the store off), else null. */
+  private folder: string | null = null;
+  /** An import is under way. */
+  private importing = false;
   /** Book id → the pending merge of its file (vault events come in bursts: one merge after the last). */
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   /** How long a book file's vault events gather before it is merged. */
@@ -68,6 +88,9 @@ export class BookFeature {
     if (this.store) return null;
     const error = bookFolderError(folder, this.host.configDir);
     if (error) return error;
+    this.folder = folder;
+    // An import has the store off while it writes: the books start again when it is done.
+    if (this.importing) return null;
     const store = new BookStore(this.host.adapter, this.host.root, {
       ...this.options,
       pathExists: (p) => this.host.pathExists(p),
@@ -85,6 +108,12 @@ export class BookFeature {
 
   /** Turns the books off: what is waiting is written, then the store closes. Off already: nothing. */
   async stop(): Promise<void> {
+    this.folder = null;
+    await this.pause();
+  }
+
+  /** The store closes (what is waiting is written first); the folder stays, to start again. */
+  private async pause(): Promise<void> {
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
     const store = this.store;
@@ -168,6 +197,7 @@ export class BookFeature {
    * files meanwhile, so they are copied and checked the same way, without a store.
    */
   async moveTo(from: string, to: string): Promise<FolderMoved> {
+    if (this.importing) throw new MarginError('Marknest is importing from Readside; move the book data once that is done.');
     const error = bookFolderError(to, this.host.configDir);
     if (error) throw new MarginError(error);
     const toDir = booksDirOf(this.host.root, to);
@@ -176,9 +206,12 @@ export class BookFeature {
       await this.ready;
       if (store.booksDir === toDir) {
         await this.host.saveFolder(to);
+        this.folder = to;
         return null;
       }
-      return store.moveBooks(toDir, () => this.host.saveFolder(to));
+      const moved = await store.moveBooks(toDir, () => this.host.saveFolder(to));
+      this.folder = to;
+      return moved;
     }
     const fromDir = booksDirOf(this.host.root, from);
     // A folder that can't be used (data.json edited by hand) never had books written to it: nothing to copy.
@@ -190,5 +223,60 @@ export class BookFeature {
     const moved = await copyBooksFolder(this.host.adapter, fromDir, toDir, stamp);
     await this.host.saveFolder(to);
     return moved;
+  }
+
+  private places(booksDir: string): ImportPlaces {
+    return { configDir: this.host.configDir, root: this.host.root, booksDir, pathExists: (p) => this.host.pathExists(p) };
+  }
+
+  /**
+   * Imports Readside's books (importReadside.ts) once the user says yes to what it would do. The store is off
+   * while Marknest's files are written, so nothing it holds overwrites them; it loads them when it starts again,
+   * and then every book is checked against Readside's.
+   */
+  async importReadside(): Promise<void> {
+    if (this.importing) return;
+    const store = await this.loaded();
+    if (!store) {
+      this.host.notice('Turn the books on in Settings → Marknest → Books to import from Readside.');
+      return;
+    }
+    this.importing = true;
+    try {
+      await store.flush();
+      const booksDir = store.booksDir;
+      const first = await planImport(this.host.adapter, this.places(booksDir));
+      if ('refused' in first) {
+        this.host.notice(first.refused);
+        return;
+      }
+      if (nothingToImport(first)) {
+        this.host.notice(nothingMessage(first));
+        return;
+      }
+      if (!(await this.host.confirm('Import from Readside', planLines(first), 'Import'))) return;
+      if (this.store !== store) return; // turned off meanwhile
+      await this.pause();
+      let plan: ImportPlan | ImportRefused;
+      try {
+        // Planned again with the store off: the files may have changed while the question was open.
+        plan = await planImport(this.host.adapter, this.places(booksDir));
+        if (!('refused' in plan)) await applyImport(this.host.adapter, plan, this.places(booksDir), this.options.now?.() ?? new Date());
+      } finally {
+        this.importing = false;
+        if (this.folder !== null) this.start(this.folder);
+      }
+      if ('refused' in plan) {
+        this.host.notice(plan.refused);
+        return;
+      }
+      await this.ready;
+      this.host.notice(importedMessage(plan, await checkImport(this.host.adapter, plan, this.places(booksDir))));
+    } catch (e) {
+      this.host.notice(`Marknest couldn’t import from Readside (${String(e)}). Readside’s files were not changed; run the import again.`);
+    } finally {
+      this.importing = false;
+      if (this.folder !== null && !this.store) this.start(this.folder);
+    }
   }
 }

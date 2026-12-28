@@ -28,6 +28,7 @@ function host(over: Partial<BookHost> = {}): BookHost {
     pathExists: (p) => adapter.files.has(p) || adapter.folders.has(p),
     notice: (m) => void notices.push(m),
     saveFolder: async (f) => void saved.push(f),
+    confirm: async () => true,
     ...over,
   };
 }

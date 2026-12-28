@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 const ADAPTED = [
   ...['src/books/model', 'src/books/store'].flatMap((d) => readdirSync(d).map((f) => join(d, f).replace(/\\/g, '/'))),
   'src/books/recoveryNotice.ts',
+  'src/books/confirmModal.ts',
   ...['bookStore', 'shelfStore', 'dataFolder', 'syncMerge'].map((t) => `test/books/${t}.test.ts`),
   'test/books/memoryAdapter.ts',
   'test/books/helpers.ts',

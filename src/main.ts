@@ -1,5 +1,7 @@
 import { getLanguage, MarkdownView, normalizePath, Notice, Platform, Plugin, TFile, type WorkspaceLeaf } from 'obsidian';
+import { confirmModal } from './books/confirmModal';
 import { BookFeature } from './books/feature';
+import type { ImportAdapter } from './books/importReadside';
 import { readBookSettings } from './books/settings';
 import type { MoveAdapter } from './books/store/booksFolder';
 import { COMMAND } from './names';
@@ -23,7 +25,8 @@ import type { Thought } from './store/types';
  * Stage 2: notes on highlights, thoughts (on a highlight, a paragraph or the whole note), and the notebook
  * beside the note (on a phone, a button away).
  * Stage 3: Translate, with Google Cloud Translation (the key in Obsidian's SecretStorage).
- * Books (in development, off by default): their data, kept by Readside's book store (books/feature.ts).
+ * Books (in development, off by default): their data, kept by Readside's book store (books/feature.ts),
+ * and the import of Readside's books (books/importReadside.ts).
  */
 export default class MarknestPlugin extends Plugin {
   store!: NoteStore;
@@ -66,6 +69,7 @@ export default class MarknestPlugin extends Plugin {
     },
     move: (folder) => this.books.moveTo(this.settings.bookDataFolder, folder),
     inUse: () => this.books.booksDir,
+    importReadside: () => this.books.importReadside(),
   };
   private host: SessionHost = {
     openThought: (path, id, draft) => this.openThought(path, id, draft),
@@ -79,7 +83,7 @@ export default class MarknestPlugin extends Plugin {
     this.settings = readSettings(data, targetFor(getLanguage()));
     this.otherData = otherSettings(data);
     this.books = new BookFeature({
-      adapter: this.app.vault.adapter as MoveAdapter,
+      adapter: this.app.vault.adapter as MoveAdapter & ImportAdapter,
       root: normalizePath(`${this.app.vault.configDir}/plugins/${this.manifest.id}`),
       configDir: this.app.vault.configDir,
       pathExists: (p) => this.app.vault.getAbstractFileByPath(p) !== null,
@@ -94,6 +98,7 @@ export default class MarknestPlugin extends Plugin {
           throw e;
         }
       },
+      confirm: (title, lines, okLabel) => confirmModal(this.app, lines, { title, okLabel }),
     });
     if (this.settings.booksEnabled) {
       const error = this.books.start(this.settings.bookDataFolder);
@@ -179,6 +184,15 @@ export default class MarknestPlugin extends Plugin {
       const git = ['.git/MERGE_HEAD', '.git/rebase-merge', '.git/rebase-apply'];
       const stopped = await Promise.all(git.map((p) => this.app.vault.adapter.exists(p).catch(() => false)));
       if (stopped.some(Boolean)) void this.repairAll(false);
+    });
+    this.addCommand({
+      id: COMMAND.importReadside,
+      name: 'Import from Readside',
+      checkCallback: (checking) => {
+        if (!this.books.running) return false;
+        if (!checking) void this.books.importReadside();
+        return true;
+      },
     });
     this.addCommand({
       id: COMMAND.repairGitConflicts,

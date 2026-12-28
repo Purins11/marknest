@@ -71,6 +71,8 @@ export interface BooksSettingHost {
   move(folder: string): Promise<FolderMoved>;
   /** The books folder in use, or null when the books are off. */
   inUse(): string | null;
+  /** Imports Readside's books, once the user says yes; what happened is told in a Notice. */
+  importReadside(): Promise<void>;
 }
 
 export const BOOKS_DESC =
@@ -78,6 +80,9 @@ export const BOOKS_DESC =
 export const BOOK_FOLDER_DESC =
   'The vault folder of the book data, one file a book in its books folder, so Obsidian Sync carries it. ' +
   'Move copies the files there, checks every copy, then switches; the folder they were in stays as it was.';
+export const IMPORT_DESC =
+  'Copies the books, highlights and thoughts Readside has into Marknest, after showing what it will do. ' +
+  'Readside’s files are only read. Run it again at any time: only what changed is added.';
 
 export class MarknestSettingTab extends PluginSettingTab {
   constructor(
@@ -163,6 +168,20 @@ export class MarknestSettingTab extends PluginSettingTab {
             new Notice(`Marknest couldn’t move the book data to ${to}: ${String(e)} It stays in ${from}.`, 0);
           }
           this.display();
+        }),
+      );
+    if (!inUse) return;
+    new Setting(containerEl)
+      .setName('Import from Readside')
+      .setDesc(IMPORT_DESC)
+      .addButton((b) =>
+        b.setButtonText('Import').onClick(async () => {
+          b.setDisabled(true);
+          try {
+            await this.books.importReadside();
+          } finally {
+            b.setDisabled(false);
+          }
         }),
       );
   }

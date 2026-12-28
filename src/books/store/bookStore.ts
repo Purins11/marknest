@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/store/bookStore.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, the text shown when a change can't be saved, the log names and the index key of a missing book.
+// Changed for Marknest: import paths, the text shown when a change can't be saved, the log names, the index key of a missing book,
+// and parseIndex, parseBookFile, localDay and ORPHAN exported (for the import from Readside).
 import { parseLocation, spotOf } from '../model/location';
 import { displayTitle } from '../model/titles';
 import type { BookEntry } from '../model/types';
@@ -196,7 +197,7 @@ const retitle = (title: string | null, oldPath: string, newPath: string) =>
     : title === displayTitle(stem(oldPath))
       ? displayTitle(stem(newPath))
       : title;
-const localDay = (d: Date) =>
+export const localDay = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 /** The index fingerprint format: `<size>:<sha256 hex>`. */
@@ -214,7 +215,7 @@ export function contentId(fingerprint: string): string {
  * The index key of a missing book that has no free vault path to sit under. Obsidian forbids `:` in
  * file names, so this never collides with, or falls under, a real vault path.
  */
-const ORPHAN = 'marknest-missing:';
+export const ORPHAN = 'marknest-missing:';
 const BACKUP_DAY = /^\d{4}-\d{2}-\d{2}\.json$/;
 
 /**
@@ -250,7 +251,7 @@ export type DeepReadonly<T> = T extends (infer U)[]
 
 const closedError = () => new MarginError('Marknest’s books have been turned off; this change was not saved.');
 
-function parseIndex(json: string): IndexFile | null {
+export function parseIndex(json: string): IndexFile | null {
   try {
     const v = JSON.parse(json) as Partial<IndexFile> | null;
     const entries = v?.entries;
@@ -279,7 +280,7 @@ function parseIndex(json: string): IndexFile | null {
   }
 }
 
-function parseBookFile(json: string, where: string): BookFile {
+export function parseBookFile(json: string, where: string): BookFile {
   const v = JSON.parse(json) as Partial<BookFile>;
   if (v.version !== 1 || !v.book || !Array.isArray(v.annotations) || !Array.isArray(v.thoughts)) {
     throw new MarginError(`unreadable book file ${where}`);
