@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/view/MarginView.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, Marknest’s view type, scope class and name in what the user reads, and the log names.
+// Changed for Marknest: import paths, Marknest’s view type, scope class and name in what the user reads, and the log names;
+// the pane menu offers the book note only when the host has book notes.
 import { CSS, VIEW } from '../../names';
 import { FileView, Menu, Notice, Scope, type HoverParent, type HoverPopover, type TFile, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { StrictMode, useLayoutEffect, useSyncExternalStore } from 'react';
@@ -490,9 +491,11 @@ export class MarginView extends FileView implements HoverParent {
         item.setTitle(OPEN_IN_OBSIDIAN).setIcon('file-text').setSection('open').onClick(() => void this.openInObsidian()),
       );
     }
-    menu.addItem((item) =>
-      item.setTitle('Open notebook note').setIcon('notebook-pen').setSection('open').onClick(() => void this.openNotebookNote()),
-    );
+    if (this.host.notebookNote) {
+      menu.addItem((item) =>
+        item.setTitle('Open notebook note').setIcon('notebook-pen').setSection('open').onClick(() => void this.openNotebookNote()),
+      );
+    }
     if (this.host.copyLink) {
       const label = isEpubFile(this.file) ? 'Copy link to this section' : 'Copy link to this page';
       menu.addItem((item) =>

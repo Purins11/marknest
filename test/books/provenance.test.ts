@@ -11,10 +11,10 @@ const OWN = new Set([
   'src/books/feature.ts',
   'src/books/importReadside.ts',
   'src/books/settings.ts',
-  'src/books/styles.ts',
   'test/books/bookSettings.test.ts',
   'test/books/feature.test.ts',
   'test/books/importReadside.test.ts',
+  'test/books/plugin.ts',
   'test/books/provenance.test.ts',
   'test/books/readerEntry.ts',
 ]);

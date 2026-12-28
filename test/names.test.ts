@@ -86,7 +86,7 @@ describe('Marknest’s names (src/names.ts)', () => {
   });
 
   it('the book settings come back from data.json as they went in, and are none of the note settings', () => {
-    const raw = { [BOOK_SETTING.enabled]: true, [BOOK_SETTING.dataFolder]: 'Books/data', [BOOK_SETTING.notesFolder]: 'Books/notes' };
+    const raw = { [BOOK_SETTING.enabled]: true, [BOOK_SETTING.dataFolder]: 'Books/data', [BOOK_SETTING.openPdfs]: true, [BOOK_SETTING.notesFolder]: 'Books/notes' };
     const back = settingsData(readSettings(raw, 'en'), otherSettings(raw));
     for (const [k, v] of Object.entries(raw)) expect(back[k], k).toEqual(v);
     expect(Object.values(BOOK_SETTING)).not.toContain('translateTarget');

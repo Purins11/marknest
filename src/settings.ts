@@ -54,6 +54,7 @@ export function settingsData(s: MarknestSettings, other: Record<string, unknown>
     googleApiKeySecret: s.googleApiKeySecret,
     booksEnabled: s.booksEnabled,
     bookDataFolder: s.bookDataFolder,
+    openPdfsInMarknest: s.openPdfsInMarknest,
   };
 }
 
@@ -73,10 +74,16 @@ export interface BooksSettingHost {
   inUse(): string | null;
   /** Imports Readside's books, once the user says yes; what happened is told in a Notice. */
   importReadside(): Promise<void>;
+  /** "Open PDFs in Marknest" on or off, saved; PDFs go to Marknest (or back) at once. */
+  setOpenPdfs(on: boolean): Promise<void>;
 }
 
 export const BOOKS_DESC =
-  'PDF and EPUB books, still being built: for now Marknest only keeps their data. Off, nothing of the books runs.';
+  'PDF books, still being built: highlights, thoughts and the notebook in a reader of their own. ' +
+  'Open a PDF with “Open in Marknest” in its file menu. Off, nothing of the books runs.';
+export const OPEN_PDFS_DESC =
+  'Every PDF opens in Marknest instead of Obsidian’s viewer. While another plugin opens PDFs (Readside, say), ' +
+  'it keeps them: open one in Marknest with “Open in Marknest”.';
 export const BOOK_FOLDER_DESC =
   'The vault folder of the book data, one file a book in its books folder, so Obsidian Sync carries it. ' +
   'Move copies the files there, checks every copy, then switches; the folder they were in stays as it was.';
@@ -171,6 +178,14 @@ export class MarknestSettingTab extends PluginSettingTab {
         }),
       );
     if (!inUse) return;
+    new Setting(containerEl)
+      .setName('Open PDFs in Marknest')
+      .setDesc(OPEN_PDFS_DESC)
+      .addToggle((t) =>
+        t.setValue(s.openPdfsInMarknest).onChange(async (on) => {
+          await this.books.setOpenPdfs(on);
+        }),
+      );
     new Setting(containerEl)
       .setName('Import from Readside')
       .setDesc(IMPORT_DESC)

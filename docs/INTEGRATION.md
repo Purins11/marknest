@@ -44,7 +44,9 @@ the decisions and the way of working; `src/names.ts` holds the names.
 3. Import from Readside (copy, by id).
 4. PDF reader: highlights, thoughts, notebook, keys, and boxes and text boxes on PDF pages (built into the
    reader, and already in imported books). 4a brings the code and its tests, not reachable yet; 4b opens it
-   from Marknest.
+   from Marknest: "Open in Marknest" in a PDF's menus, the setting "Open PDFs in Marknest" (off by default,
+   and never taken from another plugin), `obsidian://marknest` links to places in books, and the notes that
+   link into a book (Readside's links count too). Turning the books off closes the reader.
 5. (Taken into 4 and 8.)
 6. EPUB.
 7. Translation in books (Google; the provider interface).

@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/test/obsidian-mock.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: its MemoryAdapter is the one in memoryAdapter.ts; the types the reader’s view names (Marknest type-checks its tests against this file).
+// Changed for Marknest: its MemoryAdapter is the one in memoryAdapter.ts; the types the reader’s view and plugin part name (Marknest type-checks its tests against this file).
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * A small runtime stand-in for the `obsidian` module (the npm package is types only). It covers what
@@ -706,11 +706,23 @@ export interface Command {
   checkCallback?: (checking: boolean) => boolean | void;
 }
 
+/** Types only: what the reader's editor menu and links name of them. */
+export interface Editor {
+  getCursor(): { line: number; ch: number };
+  getLine(line: number): string;
+}
+export interface MarkdownFileInfo {
+  file: TFile | null;
+}
+export type MarkdownView = MarkdownFileInfo;
+export type ObsidianProtocolData = { action: string } & Record<string, string>;
+export type PaneType = 'tab' | 'split' | 'window';
+
 export class Plugin extends Component {
   app: App;
   manifest: PluginManifest;
   commands: Command[] = [];
-  protocolHandlers = new Map<string, (params: Record<string, string>) => any>();
+  protocolHandlers = new Map<string, (params: ObsidianProtocolData) => any>();
   ribbonIcons: { icon: string; title: string; callback: (evt: MouseEvent) => any; el: HTMLElement }[] = [];
   settingTabs: PluginSettingTab[] = [];
   /** What loadData() returns; saveData() replaces it. */
@@ -764,7 +776,7 @@ export class Plugin extends Component {
   registerHoverLinkSource(id: string, info: { display: string; defaultMod: boolean }): void {
     this.hoverLinkSources.set(id, info);
   }
-  registerObsidianProtocolHandler(action: string, handler: (params: Record<string, string>) => any): void {
+  registerObsidianProtocolHandler(action: string, handler: (params: ObsidianProtocolData) => any): void {
     this.protocolHandlers.set(action, handler);
   }
   addRibbonIcon(icon: string, title: string, callback: (evt: MouseEvent) => any): HTMLElement {

@@ -5,7 +5,7 @@
 // Readside fork's obsidian/src/main.ts at commit 51f9634 (bookFileChanged, booksFolderEvent, onRenamed,
 // onDeleted, moveDataFolder). Readside: https://github.com/bilskyi/obsidian-readside.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// The import from Readside (importReadside) is Marknest's own.
+// The import from Readside (importReadside) and the store watchers (the reader, books/reader.ts) are Marknest's own.
 import {
   applyImport,
   checkImport,
@@ -45,6 +45,18 @@ export interface BookHost {
 /** What a move did: null when nothing was copied (the folder was the same, or there were no book files yet). */
 export type FolderMoved = BooksMoved | null;
 
+/** Told as the books' store starts and stops: the reader (books/reader.ts) writes through it. */
+export interface StoreWatcher {
+  /** A store has started (it may still be loading); the books are on. */
+  started(store: BookStore): void;
+  /** The store closes next (the books go off, the plugin unloads, an import writes): what writes to it finishes first. */
+  closing(): Promise<void>;
+  /** The store has written what was waiting and closed. */
+  closed(): void;
+  /** Something of it is open that closes while an import writes (the import's question says so). */
+  inUse?(): boolean;
+}
+
 export class BookFeature {
   private store: BookStore | null = null;
   private ready: Promise<void> = Promise.resolve();
@@ -54,6 +66,7 @@ export class BookFeature {
   private importing = false;
   /** Book id → the pending merge of its file (vault events come in bursts: one merge after the last). */
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly watchers: StoreWatcher[] = [];
   /** How long a book file's vault events gather before it is merged. */
   delayMs = 300;
 
@@ -62,6 +75,12 @@ export class BookFeature {
     private readonly host: BookHost,
     private readonly options: Omit<StoreOptions, 'booksDir' | 'contentIds' | 'pathExists'> = {},
   ) {}
+
+  /** `w` is told of every store from now on (and of the one running, if any). */
+  watch(w: StoreWatcher): void {
+    this.watchers.push(w);
+    if (this.store) w.started(this.store);
+  }
 
   /** True while the books are on. */
   get running(): boolean {
@@ -103,6 +122,7 @@ export class BookFeature {
     this.store = store;
     this.ready = store.load();
     this.ready.catch((e) => this.host.notice(`Marknest couldn’t read its saved books: ${String(e)}`));
+    for (const w of this.watchers) w.started(store);
     return null;
   }
 
@@ -120,12 +140,20 @@ export class BookFeature {
     if (!store) return;
     this.store = null;
     await this.ready.catch(() => undefined);
+    for (const w of this.watchers) {
+      try {
+        await w.closing();
+      } catch (e) {
+        console.warn('marknest: could not close what was open of the books', e);
+      }
+    }
     try {
       await store.flush();
     } catch (e) {
       console.warn('marknest: could not write the books before turning them off', e);
     }
     store.close();
+    for (const w of this.watchers) w.closed();
   }
 
   /** A vault file was created or changed. A book file (another device's copy, from Obsidian Sync) is merged in shortly. */
@@ -254,7 +282,9 @@ export class BookFeature {
         this.host.notice(nothingMessage(first));
         return;
       }
-      if (!(await this.host.confirm('Import from Readside', planLines(first), 'Import'))) return;
+      const lines = planLines(first);
+      if (this.watchers.some((w) => w.inUse?.())) lines.push('The books open in Marknest close while it imports.');
+      if (!(await this.host.confirm('Import from Readside', lines, 'Import'))) return;
       if (this.store !== store) return; // turned off meanwhile
       await this.pause();
       let plan: ImportPlan | ImportRefused;

@@ -7,14 +7,17 @@ import { BOOK_DEFAULTS, bookFolderError, movedMessage, normalizeFolder, readBook
 import { BOOK_FOLDER } from '../../src/names';
 
 describe('the book settings', () => {
-  it('start off, with the data in Marknest data', () => {
-    expect(BOOK_DEFAULTS).toEqual({ booksEnabled: false, bookDataFolder: 'Marknest data' });
+  it('start off, with the data in Marknest data, and PDFs opening in Obsidian’s viewer', () => {
+    expect(BOOK_DEFAULTS).toEqual({ booksEnabled: false, bookDataFolder: 'Marknest data', openPdfsInMarknest: false });
     expect(readBookSettings({})).toEqual(BOOK_DEFAULTS);
   });
 
   it('are on only when data.json says true; a folder is normalised, and none that is nothing', () => {
-    expect(readBookSettings({ booksEnabled: true, bookDataFolder: ' 99 system//Books data/ ' })).toEqual({ booksEnabled: true, bookDataFolder: '99 system/Books data' });
+    expect(readBookSettings({ booksEnabled: true, bookDataFolder: ' 99 system//Books data/ ', openPdfsInMarknest: true })).toEqual({
+      booksEnabled: true, bookDataFolder: '99 system/Books data', openPdfsInMarknest: true,
+    });
     expect(readBookSettings({ booksEnabled: 'true', bookDataFolder: '' }).booksEnabled).toBe(false);
+    expect(readBookSettings({ openPdfsInMarknest: 'yes' }).openPdfsInMarknest).toBe(false);
     for (const folder of ['', '/', ' . ', 7, null]) expect(readBookSettings({ bookDataFolder: folder }).bookDataFolder).toBe(BOOK_FOLDER.data);
   });
 

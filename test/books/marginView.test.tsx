@@ -499,6 +499,9 @@ describe('MarginView: an EPUB (E7)', () => {
     const { view } = await open({ file: 'Books/Moby.epub' });
     await waitFor(() => expect(view.commands.current).not.toBeNull());
     expect(titles(view)).not.toContain(OPEN_IN_OBSIDIAN);
+    // Book notes come later (stage 8): with no host for them, the menu offers none.
+    expect(titles(view)).not.toContain('Open notebook note');
+    host.notebookNote = async () => ({ path: null, enabled: false });
     expect(titles(view)).toContain('Open notebook note');
     const setViewState = vi.spyOn(view.leaf, 'setViewState');
     await view.openInObsidian();
