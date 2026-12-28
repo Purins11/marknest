@@ -15,7 +15,8 @@ import type { StoredRecord } from '../src/store/types';
 import { ARTICLE, highlight, ISO } from './sample';
 
 const root = mkdtempSync(join(tmpdir(), 'marknest-git-'));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+// Removing the clones can take more than vitest's 10 s on Windows.
+afterAll(() => rmSync(root, { recursive: true, force: true }), 60_000);
 
 function git(cwd: string, ...args: string[]): { ok: boolean; out: string } {
   try {
