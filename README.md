@@ -3,8 +3,8 @@
 Highlight and annotate your Markdown notes in Obsidian, with everything kept inside the note itself, and
 read PDF and EPUB books with highlights and thoughts of their own.
 
-> **Beta.** This is a test release. The books are new in it and off until you turn them on. Try it on a copy
-> of your notes or in a test vault first, and keep a backup.
+> The books are newer and still a beta: they are off until you turn them on. Keep a backup of your notes and
+> book data, as with any plugin that writes to them.
 
 ## What it does
 
@@ -16,8 +16,8 @@ read PDF and EPUB books with highlights and thoughts of their own.
 - **The notebook.** All of a note's highlights, notes and thoughts in one list. On a wide screen it sits
   beside the note; on a phone a button switches between the note and the notebook.
 - **Translate** a selection with Google Cloud Translation, using your own key (see below).
-- **Made for desktop and phones.** On a phone, finger selection and the notebook button are part of what
-  this beta is testing.
+- **Made for desktop and phones.** On a phone, select with your finger, and a button switches between the
+  note and the notebook.
 
 Commands: *Open notebook*, *New thought*, and *Repair git conflicts in highlights*.
 
@@ -61,7 +61,7 @@ Obsidian comment:
   both sides and keeps the highlights of both. A conflict in the note's own text is left for you.
 - Deleting the block deletes the note's highlights and notes.
 
-## Limits of this beta
+## Limits
 
 - Colours are shown in reading view only.
 - In live preview and source mode, the block is visible at the end of the note.
@@ -70,9 +70,14 @@ Obsidian comment:
 
 ## Install
 
-Marknest is not in the community plugin list yet. Obsidian 1.15.0 or later is needed.
+Obsidian 1.15.0 or later is needed.
 
-**With BRAT** (desktop or phone)
+**From Community plugins** (once Marknest is in the list)
+
+1. In Settings → Community plugins, choose *Browse* and search for **Marknest**.
+2. Install it, then enable it.
+
+**With BRAT**, to try beta releases (desktop or phone)
 
 1. Install and enable **BRAT** from Settings → Community plugins.
 2. In BRAT's settings, choose *Add beta plugin* and enter `Purins11/marknest`.
@@ -105,7 +110,8 @@ takes PDFs or EPUBs from it.
 *Import from Readside* (in the books' settings) copies Readside's books, highlights, thoughts and chosen
 covers into Marknest's book data folder. Readside's files are only read. Running it again adds nothing twice:
 books are told apart by their ids. Notes that link to places in Readside's books are listed in Marknest's
-reader too; the links themselves still open in Readside.
+reader too. While Readside is on, its links open in Readside; once it is off, Marknest opens them, so your notes'
+links keep working after you switch.
 
 ## License
 
