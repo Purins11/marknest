@@ -169,52 +169,25 @@
   .mn-host .mn-marks .mn-plus { forced-color-adjust: none; border: 1px solid ButtonText; }
 }
 
-/* ---------- The phone's notebook button ---------- */
-.mn-ui button.mn-fab {
-  all: unset;
-  box-sizing: border-box;
+/* ---------- A phone's notebook button, in the note's header: the count on its icon ---------- */
+.clickable-icon:has(> .mn-action-count) { position: relative; }
+.mn-action-count {
   position: absolute;
-  right: 16px;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  z-index: var(--layer-popover, 30);
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
+  top: 0;
+  right: -2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
   color: var(--text-on-accent);
   background: var(--interactive-accent);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
-  cursor: pointer;
-}
-.mn-ui button.mn-fab:active { filter: brightness(0.92); }
-.mn-ui button.mn-fab:focus-visible { box-shadow: 0 0 0 3px var(--background-primary), 0 0 0 5px var(--interactive-accent); }
-/* A notebook: a page with lines. */
-.mn-ui .mn-fab-icon {
-  width: 18px;
-  height: 20px;
-  border: 2px solid currentColor;
-  border-radius: 3px;
-  background: linear-gradient(currentColor, currentColor) 50% 35% / 8px 2px no-repeat,
-    linear-gradient(currentColor, currentColor) 50% 65% / 8px 2px no-repeat;
-}
-.mn-ui .mn-fab-count {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  box-sizing: border-box;
-  border-radius: 10px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 20px;
-  text-align: center;
-  color: var(--text-normal);
-  background: var(--background-primary);
-  box-shadow: 0 0 0 1px var(--background-modifier-border);
   font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 @media (forced-colors: active) {
   .mn-hl { forced-color-adjust: none; }
@@ -348,6 +321,8 @@
   align-items: center;
   pointer-events: none;
 }
+/* On a phone or tablet, above Obsidian's navigation bar (the room it keeps for it under every view). */
+.is-mobile .mn-toasts { bottom: calc(var(--view-bottom-spacing, 0px) + 12px); }
 .mn-toast {
   margin: 0;
   max-width: min(560px, calc(100vw - 32px));
@@ -385,7 +360,6 @@
 }
 .mn-nb-title { margin: 0; font-size: var(--font-ui-medium); font-weight: 600; }
 .mn-nb-count { font-size: var(--font-ui-smaller); color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.mn-nb-adds { margin-left: auto; display: flex; gap: 4px; }
 .mn-ui .mn-nb-bar button {
   all: unset;
   box-sizing: border-box;
@@ -399,6 +373,11 @@
 .mn-ui .mn-nb-bar button:focus-visible { box-shadow: 0 0 0 2px var(--interactive-accent); }
 .mn-ui .mn-nb-bar button:disabled { opacity: 0.45; cursor: default; }
 .mn-ui .mn-nb-bar .mn-nb-back { color: var(--text-accent); font-size: var(--font-ui-small); padding: 4px 8px 4px 2px; }
+/* The bar's one +: a thought on the paragraph being read, or on the whole note. */
+.mn-nb-bar .mn-nb-menu-wrap { position: relative; top: auto; right: auto; margin-left: auto; }
+.mn-ui .mn-nb-bar button.mn-nb-add { min-width: 28px; padding: 0 8px; font-size: var(--font-ui-large); line-height: 26px; text-align: center; }
+.mn-ui .mn-nb-bar button.mn-nb-add[aria-expanded='true'] { color: var(--text-normal); background: var(--background-modifier-hover); }
+.mn-nb-bar .mn-nb-menu { top: 30px; min-width: 220px; }
 .mn-nb-note-name {
   margin: 0;
   padding: 0 16px 6px;
@@ -581,6 +560,8 @@
 .mn-ui button.mn-nb-menu-item:hover,
 .mn-ui button.mn-nb-menu-item:focus-visible { background: var(--background-modifier-hover); }
 .mn-ui button.mn-nb-menu-item.danger { color: var(--text-error); }
+.mn-ui .mn-nb-menu button.mn-nb-menu-item:disabled { opacity: 1; color: var(--text-faint); background: none; cursor: default; }
+.mn-nb-menu-hint { display: block; margin-top: 1px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .mn-nb-toasts { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   .mn-nb-entry.is-pulse { animation: none; }

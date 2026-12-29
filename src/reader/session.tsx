@@ -42,7 +42,7 @@ export interface SessionHost {
   openThought(path: string, id: string, draft: Draft): void;
   /** The notebook for this note, at this entry (a highlight or thought id) if given. */
   openNotebook(path: string, focusId?: string): void;
-  /** A phone: no "+" in the margin (no hover); the notebook is a button away. */
+  /** A phone: no "+" in the margin (no hover); the notebook is the header's button away. */
   phone?: boolean;
   /** Translation (stage 3). None: no Translate in the menu. */
   translator?: TranslateHost;
@@ -62,7 +62,7 @@ type CardState = { rect: DOMRect; text: string; range: Range | null; id: string 
 interface UiState {
   popover: PopoverState | null;
   card: CardState | null;
-  /** Highlights and thoughts in the note (the phone's notebook button shows it). */
+  /** Highlights and thoughts in the note (a phone's notebook button, in the note's header, shows it). */
   count: number;
 }
 
@@ -932,13 +932,6 @@ export class ReadingSession {
     return this.view.readingEl;
   }
 
-  get phoneButton(): boolean {
-    return !!this.host?.phone;
-  }
-
-  openNotebook(): void {
-    if (this.path) this.host?.openNotebook(this.path);
-  }
 }
 
 /** A selection's box: its bounding rect, or (when that is empty, as for a selection ending a line) its first line's. */
@@ -1031,13 +1024,6 @@ function Overlay({ session }: { session: ReadingSession }) {
           </p>
         )}
       </div>
-      {session.phoneButton && (
-        // On a phone the notebook is beside nothing: this button switches to it (and its Back button, here).
-        <button type="button" className="mn-fab" aria-label={`Open the notebook (${ui.count})`} onClick={() => session.openNotebook()}>
-          <span className="mn-fab-icon" aria-hidden="true" />
-          {ui.count > 0 && <span className="mn-fab-count">{ui.count}</span>}
-        </button>
-      )}
     </>
   );
 }
