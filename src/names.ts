@@ -50,6 +50,8 @@ export const CSS = {
   prefix: 'mn-',
   /** The class on the book reader's root, under which the adapted Readside styles are scoped. */
   bookScope: 'mn-app',
+  /** On the book reader view's own `.view-content`: there styles.css keeps a phone's keyboard from taking the reader's height. */
+  readerView: 'mn-reader-view',
   /** Reserved: book notes carry `cssclasses: [marknest]`; their colours are in styles.css, no snippet. */
   noteClass: 'marknest',
 } as const;

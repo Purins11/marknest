@@ -328,6 +328,15 @@
 .is-mobile .mn-app .reader[data-focus] .toasts { bottom: calc(var(--view-bottom-spacing, 0px) + 64px); }
 .is-mobile .mn-app .focus-pill-area { bottom: calc(var(--view-bottom-spacing, 0px) + 10px); }
 .is-mobile .mn-app .notebook-scroll { padding-bottom: calc(var(--view-bottom-spacing, 0px) + 24px); }
+/*
+ * The book reader on a phone, the on-screen keyboard up (writing in a text box): Obsidian shrinks the app to above
+ * the keyboard and also pads the bottom of a view by the keyboard's height (on Android its bottom inset takes the
+ * keyboard in). The reader fills its view and scrolls inside it, so the two together left it no height: an empty,
+ * white pane until the keyboard closed. Its view keeps the bottom room it has without the keyboard.
+ */
+.is-mobile .view-content.mn-reader-view {
+  padding-bottom: max(var(--size-4-8, 32px), calc(var(--safe-area-inset-bottom, 0px) - var(--keyboard-height, 0px)));
+}
 .mn-toast {
   margin: 0;
   max-width: min(560px, calc(100vw - 32px));

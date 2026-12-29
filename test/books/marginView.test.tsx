@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/test/marginView.test.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and Marknest’s view type, scope class and name in what the user reads.
+// Changed for Marknest: import paths, Marknest’s view type, scope class and name in what the user reads, the reader's error
+// boundary, and the view's class that keeps a phone's keyboard from taking the reader's height.
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,7 +23,10 @@ import { makeApp, pdfBytes, ROOT, tick } from './helpers';
 import { Menu, Notice } from 'obsidian';
 import { epubPoint } from '../../src/books/model/location';
 import { makeEpub } from './testEpub';
-import { OPEN_IN_OBSIDIAN } from '../../src/books/view/MarginView';
+import { OPEN_IN_OBSIDIAN, ReaderErrorBoundary } from '../../src/books/view/MarginView';
+import { render } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { CSS } from '../../src/names';
 
 let app: App;
 let store: BookStore;
@@ -557,5 +561,49 @@ describe('MarginView: the notebook is Marknest’s, with a way back to the book 
     fireEvent.click(within(notebook).getByRole('button', { name: 'Back to book' }));
     await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Notebook' })).toBeNull());
     expect(screen.getByRole('button', { name: 'Notebook' }).getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
+describe('ReaderErrorBoundary (Marknest): an error while the reader draws is not a white pane', () => {
+  it('shows what happened with Try again, which draws the reader afresh', () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let fail = true;
+    function Reader() {
+      if (fail) throw new Error('the page could not be laid out');
+      return <p>the reader</p>;
+    }
+    render(
+      <ReaderErrorBoundary title="Walden">
+        <Reader />
+      </ReaderErrorBoundary>,
+    );
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByText('Walden')).toBeTruthy();
+    expect(within(alert).getByText(/Marknest’s reader ran into a problem/)).toBeTruthy();
+    expect(alert.querySelector('pre')?.textContent).toContain('the page could not be laid out');
+    // It said so in the console too, in Marknest's words.
+    expect(quiet.mock.calls.some((c) => c[0] === 'marknest: the reader failed while drawing')).toBe(true);
+    fail = false;
+    act(() => within(alert).getByRole('button', { name: 'Try again' }).click());
+    expect(screen.getByText('the reader')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    quiet.mockRestore();
+  });
+});
+
+describe('MarginView (Marknest): a phone’s on-screen keyboard leaves the reader its height', () => {
+  it('its view carries the class that styles.css keeps the keyboard’s padding off', async () => {
+    const { view } = await open();
+    expect(view.contentEl.classList.contains(CSS.readerView)).toBe(true);
+    expect(view.contentEl.querySelector(`:scope > .${CSS.bookScope}`)).toBeTruthy();
+  });
+
+  it('styles.css: with the keyboard up the view keeps the bottom room it has without it, never the keyboard’s height', () => {
+    const css = readFileSync('src/styles.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = css.match(new RegExp(`\\.is-mobile \\.view-content\\.${CSS.readerView}\\s*\\{([^}]*)\\}`));
+    expect(rule).not.toBeNull();
+    const bottom = rule![1].match(/padding-bottom:\s*([^;]+);/)?.[1] ?? '';
+    // Without the keyboard: Obsidian's own room, max(the bottom inset, 32 px). With it: the inset less the keyboard.
+    expect(bottom.replace(/\s+/g, ' ')).toBe('max(var(--size-4-8, 32px), calc(var(--safe-area-inset-bottom, 0px) - var(--keyboard-height, 0px)))');
   });
 });

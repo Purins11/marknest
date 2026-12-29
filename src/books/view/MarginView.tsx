@@ -2,10 +2,12 @@
 // at commit 51f9634: obsidian/src/view/MarginView.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, Marknest’s view type, scope class and name in what the user reads, and the log names;
-// the pane menu offers the book note only when the host has book notes; a box's picture copied as it is drawn (copyBoxOnDraw).
+// the pane menu offers the book note only when the host has book notes; a box's picture copied as it is drawn (copyBoxOnDraw);
+// an error while the reader draws shows what happened and Try again (ReaderErrorBoundary), not an empty pane; and the
+// view's own class (CSS.readerView), by which styles.css keeps a phone's on-screen keyboard from taking the reader's height.
 import { CSS, VIEW } from '../../names';
 import { FileView, Menu, Notice, Scope, type HoverParent, type HoverPopover, type TFile, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
-import { StrictMode, useLayoutEffect, useSyncExternalStore } from 'react';
+import { Component, Fragment, StrictMode, useLayoutEffect, useSyncExternalStore, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { flushAll, flushAllBounded } from '../features/notebook/editorRegistry';
 import {
@@ -148,6 +150,37 @@ class StatusText {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
   };
+}
+
+/**
+ * Marknest: an error while the reader draws (React then takes the whole tree away, leaving an empty, white pane)
+ * shows what happened instead, with Try again, which draws the reader afresh. What is saved stays saved;
+ * the error goes to the console too.
+ */
+export class ReaderErrorBoundary extends Component<{ title: string; children: ReactNode }, { failed: boolean; detail: string; tries: number }> {
+  state = { failed: false, detail: '', tries: 0 };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, detail: error instanceof Error ? (error.stack ?? `${error.name}: ${error.message}`) : String(error) };
+  }
+
+  componentDidCatch(error: unknown, info: ErrorInfo): void {
+    console.error('marknest: the reader failed while drawing', error, info.componentStack);
+  }
+
+  render(): ReactNode {
+    if (this.state.failed) {
+      return (
+        <ReaderOpenFailed
+          title={this.props.title}
+          error={{ message: 'Marknest’s reader ran into a problem. Try again, or close the book and open it again.', detail: this.state.detail }}
+          retry={{ label: 'Try again', onRetry: () => this.setState((s) => ({ failed: false, detail: '', tries: s.tries + 1 })) }}
+        />
+      );
+    }
+    // A new key after Try again: the reader starts afresh rather than from the state that failed.
+    return <Fragment key={this.state.tries}>{this.props.children}</Fragment>;
+  }
 }
 
 function LiveStatus({ status }: { status: StatusText }) {
@@ -586,6 +619,7 @@ export class MarginView extends FileView implements HoverParent {
       // Focusable, so a click on the page gives the view the keyboard; inPageArea treats it as the page.
       el.tabIndex = -1;
       el.setAttribute('data-margin-root', '');
+      this.contentEl.classList.add(CSS.readerView);
       this.contentEl.replaceChildren(el);
       this.rootEl = el;
       this.root = createRoot(el);
@@ -645,34 +679,36 @@ export class MarginView extends FileView implements HoverParent {
     const hoverBacklink = this.host.hoverBacklink;
     return (
       <StrictMode key="reader">
-        <ReaderView
-          key={book.id}
-          book={book}
-          nav={this.nav}
-          commands={this.commands}
-          hostKeys={this.rootEl ?? 'window'}
-          showTitle={false}
-          locationRef={this.location}
-          onBack={this.host.openShelf}
-          backButton={SHELF_BUTTON}
-          onCopyLink={copyLink && file ? (location, quote) => copyLink(file, location, quote) : undefined}
-          onOpenElsewhere={this.hasObsidianViewer() ? () => void this.openInObsidian() : undefined}
-          openElsewhereLabel={OPEN_IN_OBSIDIAN}
-          openingDelayMs={this.pendingShown ? 0 : undefined}
-          announce={this.status.set}
-          linkSuggest={this.host.linkSuggest}
-          backlinks={this.backlinks}
-          onOpenBacklink={openBacklink ? (link, newTab) => openBacklink(this, link, newTab) : undefined}
-          onHoverBacklink={hoverBacklink ? (link, event, el) => hoverBacklink(this, link, event, el) : undefined}
-          onPageCount={this.host.pageCount ? (n) => this.host.pageCount?.(book.id, n) : undefined}
-          onPageMenu={showPageMenu}
-          onCopyQuote={file ? (location, quote) => copyQuoteWithLink(file, location, quote) : undefined}
-          translate={this.host.translate?.() ?? undefined}
-          boxes={this.host.boxes?.()}
-          copyBoxOnDraw={this.host.copyBoxOnDraw}
-          math={obsidianMath}
-          externalEdits={this.externalEdits}
-        />
+        <ReaderErrorBoundary title={title}>
+          <ReaderView
+            key={book.id}
+            book={book}
+            nav={this.nav}
+            commands={this.commands}
+            hostKeys={this.rootEl ?? 'window'}
+            showTitle={false}
+            locationRef={this.location}
+            onBack={this.host.openShelf}
+            backButton={SHELF_BUTTON}
+            onCopyLink={copyLink && file ? (location, quote) => copyLink(file, location, quote) : undefined}
+            onOpenElsewhere={this.hasObsidianViewer() ? () => void this.openInObsidian() : undefined}
+            openElsewhereLabel={OPEN_IN_OBSIDIAN}
+            openingDelayMs={this.pendingShown ? 0 : undefined}
+            announce={this.status.set}
+            linkSuggest={this.host.linkSuggest}
+            backlinks={this.backlinks}
+            onOpenBacklink={openBacklink ? (link, newTab) => openBacklink(this, link, newTab) : undefined}
+            onHoverBacklink={hoverBacklink ? (link, event, el) => hoverBacklink(this, link, event, el) : undefined}
+            onPageCount={this.host.pageCount ? (n) => this.host.pageCount?.(book.id, n) : undefined}
+            onPageMenu={showPageMenu}
+            onCopyQuote={file ? (location, quote) => copyQuoteWithLink(file, location, quote) : undefined}
+            translate={this.host.translate?.() ?? undefined}
+            boxes={this.host.boxes?.()}
+            copyBoxOnDraw={this.host.copyBoxOnDraw}
+            math={obsidianMath}
+            externalEdits={this.externalEdits}
+          />
+        </ReaderErrorBoundary>
       </StrictMode>
     );
   }

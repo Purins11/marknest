@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/textBox/TextBoxLayer.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths, and a box being written in looks again when its scroller is resized (Obsidian on
+// a phone makes room for the keyboard by shrinking the app; the visual viewport stays as it was).
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { movedBox, resizedBox, sameBox, textParts, type TextBoxPlace } from '../../../lib/textBoxes';
@@ -220,9 +221,15 @@ function TextBox({
     const vv = win.visualViewport;
     vv?.addEventListener('resize', keep);
     win.addEventListener('resize', keep);
+    // Marknest: Obsidian on a phone shrinks the app above the keyboard and leaves the visual viewport as it is, so
+    // the box's scroller getting smaller is the sign there.
+    const scroller = root.current?.closest<HTMLElement>('.pdf-scroller') ?? null;
+    const ro = scroller && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => keep()) : null;
+    if (scroller) ro?.observe(scroller);
     return () => {
       vv?.removeEventListener('resize', keep);
       win.removeEventListener('resize', keep);
+      ro?.disconnect();
       if (frame.current) win.cancelAnimationFrame(frame.current);
       frame.current = 0;
     };

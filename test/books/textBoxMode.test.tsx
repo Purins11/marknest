@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/test/textBoxMode.test.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths and Marknest’s test plugin (plugin.ts).
+// Changed for Marknest: import paths, Marknest’s test plugin (plugin.ts), and a box being written in that looks again
+// when its scroller shrinks (Obsidian on a phone).
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -561,6 +562,62 @@ describe('a text box being written in stays in sight (stage 3: an on-screen keyb
       await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0));
     } finally {
       delete (window as { visualViewport?: unknown }).visualViewport;
+    }
+  });
+
+  it('Marknest: it looks again when its scroller shrinks, the visual viewport as it was (Obsidian on a phone)', async () => {
+    const first = await openWalden();
+    const bookId = idOf(first.view);
+    await backend().createThought({ bookId, body: 'a box', location: AT, textBox: { color: 'yellow' } });
+    await reopen(first.view, first.file);
+    // Its page's layer inside a scroller before writing starts, as the PDF renderer has it.
+    const saved = await screen.findByRole('button', { name: 'Text box: a box' });
+    const lay = saved.closest<HTMLElement>('.pdf-tb')!.parentElement!;
+    const scroller = document.createElement('div');
+    scroller.className = 'pdf-scroller';
+    lay.parentElement!.insertBefore(scroller, lay);
+    scroller.appendChild(lay);
+    let height = 800;
+    vi.spyOn(scroller, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 600, height));
+    const observed: { cb: () => void; targets: Element[] }[] = [];
+    const before = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      private rec: { cb: () => void; targets: Element[] };
+      constructor(cb: () => void) {
+        this.rec = { cb, targets: [] };
+        observed.push(this.rec);
+      }
+      observe(t: Element) {
+        this.rec.targets.push(t);
+      }
+      unobserve() {}
+      disconnect() {
+        this.rec.targets = [];
+      }
+    } as unknown as typeof ResizeObserver;
+    try {
+      fireEvent.click(saved);
+      const box = (await screen.findByRole('textbox', { name: 'Text box' })).closest<HTMLElement>('.pdf-tb')!;
+      vi.spyOn(box, 'getBoundingClientRect').mockReturnValue(new DOMRect(300, 600, 200, 40));
+      box.querySelectorAll<HTMLElement>('.pdf-tb-bar, .pdf-tb-grip, .pdf-tb-resize').forEach((el) =>
+        vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(300, 560, 10, 10)),
+      );
+      const watch = await waitFor(() => {
+        const w = observed.find((o) => o.targets.includes(scroller));
+        expect(w).toBeTruthy();
+        return w!;
+      });
+      // (Writing started before the box had a place here.) In sight: a resize moves nothing.
+      scroller.scrollTop = 0;
+      act(() => watch.cb());
+      await new Promise((r) => requestAnimationFrame(r));
+      expect(scroller.scrollTop).toBe(0);
+      // The keyboard opens: the app, and with it the scroller, is 450 px high; no visual viewport event.
+      height = 450;
+      act(() => watch.cb());
+      await waitFor(() => expect(scroller.scrollTop).toBe(640 + 12 - 450));
+    } finally {
+      globalThis.ResizeObserver = before;
     }
   });
 });
