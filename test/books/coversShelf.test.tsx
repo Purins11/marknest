@@ -4,7 +4,7 @@
 // Changed for Marknest: import paths, Marknest’s test plugin (plugin.ts) and its data folder, Marknest’s name in the
 // notices; a choice is saved to the data folder (covers/<id>.json) and a pasted picture goes there, through the
 // vault; a deleted image changes no choice (the card shows the automatic cover); a cover follows a move through
-// the covers’ own moved().
+// the covers’ own moved(); an image cover’s title is under the picture, once, not over it.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -53,7 +53,7 @@ describe('shelf cards: covers', () => {
   }
   const cardOf = (title: string) => screen.getByText(title).closest('.shelf-card-wrap') as HTMLElement;
 
-  it('an image cover: lazy, alt="" (the card is labelled), object-fit class, title kept over it; no image: the colour tile', async () => {
+  it('an image cover: lazy, alt="" (the card is labelled), object-fit class, the title under it, once; no image: the colour tile with the title on it', async () => {
     const { s } = source({ a: { src: 'app://local/a.webp?1', wantsThumb: false } });
     render(<Shelf source={s} ready={Promise.resolve()} onOpen={() => {}} onPick={() => {}} />);
     await screen.findByText('Walden');
@@ -63,10 +63,17 @@ describe('shelf cards: covers', () => {
     expect(img.getAttribute('loading')).toBe('lazy');
     expect(img.className).toBe('shelf-cover-img');
     expect(img.closest('.shelf-cover')!.classList.contains('has-image')).toBe(true);
-    expect(cardOf('Walden').querySelector('.shelf-cover-title')!.textContent).toBe('Walden');
+    // (Marknest) The picture carries its own title: the book's goes under it, once, and nothing is laid over it.
+    expect(cardOf('Walden').querySelector('.shelf-cover-title')).toBeNull();
+    const title = cardOf('Walden').querySelector('.shelf-card-title')!;
+    expect(title.textContent).toBe('Walden');
+    expect(title.closest('.shelf-cover')).toBeNull();
+    expect(cardOf('Walden').textContent!.split('Walden').length - 1).toBe(1);
     expect(screen.getByRole('button', { name: /^Walden/ })).toBeTruthy();
     expect(cardOf('Deep Work').querySelector('img')).toBeNull();
     expect(cardOf('Deep Work').querySelector('.shelf-cover')!.classList.contains('has-image')).toBe(false);
+    expect(cardOf('Deep Work').querySelector('.shelf-cover .shelf-cover-title')!.textContent).toBe('Deep Work');
+    expect(cardOf('Deep Work').querySelector('.shelf-card-title')).toBeNull();
   });
 
   it('a missing book keeps its image, inside the dimmed card', async () => {

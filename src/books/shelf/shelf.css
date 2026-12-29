@@ -2,7 +2,7 @@
  * Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
  * at commit 51f9634: obsidian/src/shelf/shelf.css.
  * Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
- * Changed for Marknest: the scope named in the comment below.
+ * Changed for Marknest: the scope named in the comment below; a picture cover whole, its title under it.
  */
 /* The shelf (plugin only). Scoped under .mn-app at build time; colours are the reader's tokens, which bridge.css maps to the Obsidian theme. */
 .shelf {
@@ -234,19 +234,24 @@
   object-fit: cover;
   object-position: top center;
 }
-/* A picture keeps its title legible on a dark scrim at the foot: the same light serif as the colour tile, in either theme. */
-.shelf-cover.has-image::after {
-  content: '';
-  position: absolute;
-  inset: 25% 0 0;
-  background: linear-gradient(to bottom, transparent, rgb(12 12 14 / 0.62) 35%, rgb(12 12 14 / 0.85));
-  pointer-events: none;
+/* A picture is shown whole, at a page's shape (A4; an EPUB's 2:3 loses a little at the sides): most covers carry
+   their own title, so the book's title goes under the picture (.shelf-card-title), not over it (Marknest). */
+.shelf-cover.has-image {
+  height: auto;
+  aspect-ratio: 1 / 1.414;
+  padding: 0;
 }
-.shelf-cover.has-image .shelf-cover-title {
-  position: relative;
-  z-index: 1;
-  -webkit-line-clamp: 3;
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
+.shelf-card-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin-bottom: -4px;
+  font-size: var(--fs-row);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
 }
 .shelf-card.is-missing .shelf-cover-img {
   filter: grayscale(0.7);
@@ -662,14 +667,8 @@
   .shelf-cover-title {
     color: CanvasText;
   }
-  /* No scrim: the title sits on a plain system background over the picture. */
-  .shelf-cover.has-image::after {
-    display: none;
-  }
-  .shelf-cover.has-image .shelf-cover-title {
-    padding: 2px 4px;
-    background: Canvas;
-    text-shadow: none;
+  .shelf-card-title {
+    color: CanvasText;
   }
   .shelf-card-more {
     border: 1px solid ButtonText;

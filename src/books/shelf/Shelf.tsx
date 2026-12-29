@@ -2,7 +2,8 @@
 // at commit 51f9634: obsidian/src/shelf/Shelf.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: Marknest's name in the title and messages, the log name; an Inbox entry is marked done with
-// its book, and the Inbox follows marks made on another device (onInboxChange).
+// its book, and the Inbox follows marks made on another device (onInboxChange); a picture cover is shown whole,
+// with the title under it rather than over it (a cover's own title showed through).
 import { Keymap, type PaneType } from 'obsidian';
 import { Component, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { debounce } from '../lib/debounce';
@@ -617,10 +618,18 @@ function BookCard({ book, onOpen, source }: { book: ShelfBook; onOpen: ShelfProp
             }}
           />
         )}
-        <span className="shelf-cover-title" id={titleId}>
+        {!src && (
+          <span className="shelf-cover-title" id={titleId}>
+            {book.title}
+          </span>
+        )}
+      </span>
+      {/* A picture shows its own title, mostly: the book's title goes under it, once (Marknest). */}
+      {src && (
+        <span className="shelf-card-title" id={titleId}>
           {book.title}
         </span>
-      </span>
+      )}
       <span className="shelf-progress" aria-hidden="true">
         <span className="shelf-progress-fill" style={{ width: `${Math.round(book.progress * 100)}%` }} />
       </span>
