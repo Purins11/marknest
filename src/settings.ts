@@ -60,7 +60,7 @@ export function settingsData(s: MarknestSettings, other: Record<string, unknown>
 }
 
 export const SENT_TO_GOOGLE =
-  'The text you translate (up to 5,000 characters at a time) is sent to Google over the internet, ' +
+  'The text you translate, in notes and in books (up to 5,000 characters at a time), is sent to Google over the internet, ' +
   'and counts toward your Google Cloud project’s quota and billing. Nothing is sent until you press Translate.';
 export const GOOGLE_KEY_DESC =
   'Choose or create a secret holding your Cloud Translation API key. Obsidian keeps the key; Marknest saves only the secret’s name.';

@@ -50,6 +50,8 @@ the decisions and the way of working; `src/names.ts` holds the names.
 5. (Taken into 4 and 8.)
 6. EPUB, opened as PDFs are (menus, the command, links). .epub opens in Marknest while the books are on, once
    every plugin has loaded, and only when no other plugin has it (Readside keeps it while it is installed).
-7. Translation in books (Google; the provider interface).
+7. Translation in books (Google; the provider interface). Books translate through the notes' provider
+   (`TranslateProvider`, `src/translate/types.ts`), with their key and default target; no downloads and no
+   ⌥-hover yet (they come with an offline provider).
 8. Book notes, with the boxes' pictures in them. Then the shelf and covers, a stage of their own.
 9. Switch over: the test vault, then the everyday vault, with a backup first.

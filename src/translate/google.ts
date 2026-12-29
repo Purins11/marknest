@@ -12,7 +12,7 @@
 //    connection, anything else (with the HTTP status). Google's own message is never shown.
 import { requestUrl, type RequestUrlParam, type RequestUrlResponse } from 'obsidian';
 import { fromGoogleCode } from './languages';
-import { TranslateError, type TranslateResult } from './types';
+import { TranslateError, type TranslateProvider, type TranslateResult } from './types';
 
 export const GOOGLE_ENDPOINT = 'https://translation.googleapis.com/language/translate/v2';
 export const GOOGLE_KEY_HEADER = 'x-goog-api-key';
@@ -104,7 +104,7 @@ export function googleError(res: RequestUrlResponse): TranslateError {
 
 const cancelled = (): DOMException => new DOMException('The translation was cancelled', 'AbortError');
 
-export class GoogleTranslator {
+export class GoogleTranslator implements TranslateProvider {
   private readonly deps: GoogleDeps;
   /** Insertion order is age: a hit moves to the end, the oldest goes first. */
   private readonly cache = new Map<string, TranslateResult>();

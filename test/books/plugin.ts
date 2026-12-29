@@ -8,6 +8,7 @@ import { afterPreviousInstance, BookReader } from '../../src/books/reader';
 import { readBookSettings, type BookSettings } from '../../src/books/settings';
 import type { BookStore } from '../../src/books/store/bookStore';
 import type { MoveAdapter } from '../../src/books/store/booksFolder';
+import type { TranslateHost } from '../../src/books/translate/types';
 import { manifest as testManifest } from './helpers';
 
 /** Where the test plugin keeps its books (BOOK_FOLDER.data). */
@@ -20,6 +21,8 @@ export class BooksPlugin extends Plugin {
   /** The store, once `ready` has resolved (the books are on unless savedData says otherwise). */
   store!: BookStore;
   ready: Promise<void> = Promise.resolve();
+  /** The translate host the reader gets (main.ts: the notes' Google provider, translate/bookHost.ts); none by default. */
+  translation: TranslateHost | null = null;
   /** The unload's last writes (BookReader.unload). */
   unloading: Promise<void> = Promise.resolve();
 
@@ -44,7 +47,11 @@ export class BooksPlugin extends Plugin {
     });
     await afterPreviousInstance();
     if (this.settings.booksEnabled) this.books.start(this.settings.bookDataFolder);
-    this.reader = new BookReader(this, this.books, { openPdfs: () => this.settings.openPdfsInMarknest, copyBoxOnDraw: () => this.settings.copyBoxImageOnDraw });
+    this.reader = new BookReader(this, this.books, {
+      openPdfs: () => this.settings.openPdfsInMarknest,
+      copyBoxOnDraw: () => this.settings.copyBoxImageOnDraw,
+      translate: () => this.translation,
+    });
     this.reader.load();
     this.ready = this.books.loaded().then((s) => {
       if (s) this.store = s;

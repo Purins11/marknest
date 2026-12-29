@@ -5,8 +5,9 @@
 // its take-over, the menus and commands, and the views' release on unload and quit, as a part of Marknest's
 // plugin that works only while the books are on, on the book feature's store (feature.ts); pdf.js loads with
 // the first PDF; PDFs are claimed only once every plugin has loaded, and never from another plugin; .epub the
-// same way, while the books are on (Obsidian has no EPUB viewer); no shelf, covers, book notes, box pictures or
-// translation yet, but a box's picture can be copied; Marknest in what the user reads.
+// same way, while the books are on (Obsidian has no EPUB viewer); translation through the plugin's translate host
+// (Google, as for notes: no downloads); no shelf, covers, book notes or box pictures yet, but a box's picture can
+// be copied; Marknest in what the user reads.
 import {
   FileView,
   loadPdfJs,
@@ -40,6 +41,7 @@ import { suggestNotes, suggestTags } from './linkSuggest';
 import { pdfLocation, serializeLocation } from './model/location';
 import { displayTitle } from './model/titles';
 import type { Location } from './model/types';
+import type { TranslateHost } from './translate/types';
 import { bookLinkAt, isBook, isPdf } from './open';
 import { setPdfjs } from './renderers/pdf/pdfjsProvider';
 import type { BookStore } from './store/bookStore';
@@ -118,6 +120,8 @@ export interface ReaderSettings {
   openPdfs(): boolean;
   /** "Copy the image right after boxing" (Settings → Books). */
   copyBoxOnDraw(): boolean;
+  /** The plugin's translate host, the same object on every call; null (or none): no Translate in the reader. */
+  translate?(): TranslateHost | null;
 }
 
 /**
@@ -150,6 +154,7 @@ export class BookReader implements StoreWatcher {
 
   readonly host: MarginHost = {
     copyBoxOnDraw: () => this.settings.copyBoxOnDraw(),
+    translate: () => this.settings.translate?.() ?? null,
     openBook: async (file, bytes, meta) => {
       const store = await this.books.loaded();
       if (!store) throw new MarginError(BOOKS_OFF);

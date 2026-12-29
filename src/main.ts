@@ -11,6 +11,7 @@ import { NotebookHub } from './notebook/hub';
 import { NOTEBOOK_VIEW, NotebookView } from './notebook/view';
 import { ReadingSession, type Draft, type SessionHost } from './reader/session';
 import { MarknestSettingTab, otherSettings, readSettings, settingsData, type BooksSettingHost, type MarknestSettings } from './settings';
+import { BookTranslateHost } from './translate/bookHost';
 import { GoogleTranslator } from './translate/google';
 import { isLanguage, languages, targetFor } from './translate/languages';
 import type { TranslateHost } from './translate/types';
@@ -28,7 +29,8 @@ import type { Thought } from './store/types';
  * beside the note (on a phone, a drawer: the header's button, with the count on it).
  * Stage 3: Translate, with Google Cloud Translation (the key in Obsidian's SecretStorage).
  * Books (in development, off by default): their data, kept by Readside's book store (books/feature.ts),
- * the import of Readside's books (books/importReadside.ts), and Readside's PDF reader (books/reader.ts).
+ * the import of Readside's books (books/importReadside.ts), and Readside's PDF and EPUB reader
+ * (books/reader.ts), which translates through the notes' provider (translate/bookHost.ts).
  */
 export default class MarknestPlugin extends Plugin {
   store!: NoteStore;
@@ -42,6 +44,7 @@ export default class MarknestPlugin extends Plugin {
   settings!: MarknestSettings;
   /** Settings in data.json that this version doesn't know: kept as they were (otherSettings). */
   private otherData: Record<string, unknown> = {};
+  /** The one way to translate (TranslateProvider), for notes and books alike. */
   private google = new GoogleTranslator({
     // Read from Obsidian's SecretStorage on every request; the settings hold only the secret's name.
     apiKey: () => {
@@ -59,6 +62,13 @@ export default class MarknestPlugin extends Plugin {
     },
     languages,
   };
+  /** The book reader's translate host, over the same provider, target and languages as the notes'. */
+  private bookTranslation = new BookTranslateHost({
+    provider: this.google,
+    target: () => this.translator.target(),
+    setTarget: (code) => this.translator.setTarget(code),
+    languages,
+  });
   /** The books: on or off (Settings → Books); off, nothing of them runs. */
   private books!: BookFeature;
   /** The book reader: its view, and the ways into it; nothing opens while the books are off. */
@@ -127,6 +137,7 @@ export default class MarknestPlugin extends Plugin {
     this.reader = new BookReader(this, this.books, {
       openPdfs: () => this.settings.openPdfsInMarknest,
       copyBoxOnDraw: () => this.settings.copyBoxImageOnDraw,
+      translate: () => this.bookTranslation,
     });
     this.reader.load();
     this.addSettingTab(new MarknestSettingTab(this.app, this, () => this.settings, () => this.saveSettings(), this.booksSetting));
@@ -343,6 +354,7 @@ export default class MarknestPlugin extends Plugin {
     this.sessions.clear();
     for (const el of this.actions) el.remove();
     this.actions = [];
+    this.bookTranslation.close();
     this.google.clear();
     void this.store.flushAll();
     // The reader's views write their last positions, then the books stop; the next instance waits for it.

@@ -2,10 +2,10 @@
 // at commit 51f9634: obsidian/test/main.test.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: the tests of the reader’s part of the plugin (reader.ts) only, on Marknest’s test plugin
-// (plugin.ts), names, links and messages; no shelf, translation, book notes or recovery Notices yet; EPUBs claimed
-// once every plugin has loaded and only with the books on; and new tests: the claim beside Readside, the books
-// turned off and on, and an import with a book open.
-import { act, screen, waitFor } from '@testing-library/react';
+// (plugin.ts), names, links and messages; no shelf, book notes or recovery Notices yet; EPUBs claimed once every
+// plugin has loaded and only with the books on; and new tests: the claim beside Readside, the books turned off and
+// on, an import with a book open, and translation through the plugin's host (Marknest's translate/bookHost.ts).
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../src/books/renderers/pdf/PdfRenderer', async () => ({ PdfRenderer: (await import('./fakeRenderer')).FakePdfRenderer }));
@@ -28,6 +28,8 @@ import { MarginView, VIEW_TYPE } from '../../src/books/view/MarginView';
 import { fake } from './fakeRenderer';
 import { makeApp, manifest, pdfBytes, tick } from './helpers';
 import { makeEpub } from './testEpub';
+import { BookTranslateHost } from '../../src/translate/bookHost';
+import type { TranslateHost } from '../../src/books/translate/types';
 
 /** Obsidian's own PDF viewer and Markdown view, as far as these tests need them. */
 class PdfView extends FileView {
@@ -51,7 +53,7 @@ let plugin: BooksPlugin | null = null;
 let walden: TFile;
 
 /** `fallback`: Obsidian's view registry refuses the .pdf mapping, so "Open PDFs in Marknest" works by taking over file-open. */
-async function setup(settings: Record<string, unknown> = {}, opts: { fallback?: boolean } = {}) {
+async function setup(settings: Record<string, unknown> = {}, opts: { fallback?: boolean; translation?: TranslateHost } = {}) {
   app = makeApp();
   if (opts.fallback) refuseMapping(app);
   walden = app.vault.addBinary('Books/Walden.pdf', pdfBytes('walden'));
@@ -62,6 +64,7 @@ async function setup(settings: Record<string, unknown> = {}, opts: { fallback?: 
   app.workspace.viewCreators.set('markdown', (leaf) => new MarkdownView(leaf));
   plugin = new BooksPlugin(app, manifest);
   plugin.savedData = settings;
+  plugin.translation = opts.translation ?? null;
   await plugin.onload();
   // Every plugin has loaded: Marknest may claim .pdf now.
   app.workspace.layoutReady();
@@ -1058,5 +1061,38 @@ describe('EPUBs', () => {
     await p.protocolHandlers.get('marknest')!({ action: 'marknest', file: 'Books/Moby.epub', loc: serializeLocation(loc) });
     await waitFor(() => expect(marginLeaves()).toHaveLength(1));
     await waitFor(() => expect(fake.goTo).toHaveBeenCalledWith(loc, expect.anything()));
+  });
+});
+
+describe('translation through the plugin’s host', () => {
+  const rect = { top: 10, bottom: 30, left: 10, right: 110, width: 100, height: 20, x: 10, y: 10, toJSON() {} } as DOMRect;
+  const select = () => act(() => fake.emitSelection({ location: pdfLocation({ page: 1, start: 0, end: 4 }), quote: 'word', rect }));
+
+  it('no host: no Translate in the reader', async () => {
+    const p = await setup();
+    expect(p.host.translate!()).toBeNull();
+    await p.openInMarknest(walden);
+    await screen.findByRole('heading', { name: 'Walden' });
+    select();
+    expect(screen.getByRole('dialog', { name: 'Annotation actions' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Translate/ })).toBeNull();
+  });
+
+  it('with it (main.ts: the notes’ Google), Translate shows the provider’s translation, and no download', async () => {
+    const provider = { translate: vi.fn(async (text: string, _from: string | null, to: string) => ({ text: `[${to}] ${text}`, from: 'en' })) };
+    const languages = () => [
+      { code: 'en', name: 'English' },
+      { code: 'ja', name: '日本語' },
+    ];
+    const t = new BookTranslateHost({ provider, target: () => 'ja', setTarget: () => {}, languages });
+    const p = await setup({}, { translation: t });
+    expect(p.host.translate!()).toBe(t);
+    await p.openInMarknest(walden);
+    await screen.findByRole('heading', { name: 'Walden' });
+    select();
+    fireEvent.click(screen.getByRole('button', { name: /^Translate/ }));
+    expect(await screen.findByText('[ja] word')).toBeTruthy();
+    expect(provider.translate).toHaveBeenCalledWith('word', null, 'ja', expect.anything());
+    expect(screen.queryByRole('button', { name: /^Download/ })).toBeNull();
   });
 });
