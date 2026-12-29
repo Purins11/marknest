@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/test/fakeRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and a box's picture (boxPicture).
+// Changed for Marknest: import paths, a box's picture (boxPicture), and the live selection a test sets (selection).
 import { vi } from 'vitest';
 import { pdfLocation } from '../../src/books/model/location';
 
@@ -23,6 +23,8 @@ export const fake = {
   emitClick(hit: unknown) {
     for (const l of [...this.clickListeners]) l(hit);
   },
+  /** Marknest: the live selection `currentSelection` reads (the page menu's items): none unless a test sets one. */
+  selection: null as unknown,
   /** The last box mode the reader asked for (setBoxMode). */
   boxMode: false,
   /** Marknest: a box's picture for Copy image (boxPicture): a PNG unless a test says otherwise. */
@@ -62,7 +64,7 @@ export class FakePdfRenderer {
     };
   };
   currentSelection() {
-    return null;
+    return fake.selection;
   }
   onHighlightClick = (cb: (hit: unknown) => void) => {
     fake.clickListeners.add(cb);

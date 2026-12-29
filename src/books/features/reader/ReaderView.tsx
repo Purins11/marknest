@@ -1,10 +1,12 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/ReaderView.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, the container name in a comment, the notebook's back button (onBack), and a PDF box's Copy image and Copy text (copied right after boxing, with copyBoxOnDraw).
+// Changed for Marknest: import paths, the container name in a comment, the notebook's back button (onBack), a PDF box's Copy image and Copy text (copied right after boxing, with copyBoxOnDraw),
+// no page menu on a touch long-press (the selection and its handles come first), and Copy quote with link under the popover's ….
 import { backend } from '../../lib/backend';
 import { buildMarginUrl, parseMarginUrl } from '../../lib/deeplink';
 import { ariaKeys, isEditable, keyText, modKey, type ReaderCommand, shortcutKey } from '../../lib/keys';
+import { touchPress } from '../../lib/touchSelection';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { boxShownAs, listedQuote } from '../../lib/boxes';
 import { boxOf, isBlankBox, pageLocation, parseLocation, pdfLocation, spotOf, startLocation, withSpot } from '../../model/location';
@@ -860,6 +862,12 @@ export function ReaderView({
       const text = popover?.mode === 'new' ? popover.selection.quote : (selected?.quote ?? '');
       await navigator.clipboard.writeText(isEpub ? plainQuote(text) : text);
     });
+  /** Marknest: the popover's … → Copy quote with link, for the selection or the clicked highlight (as the page menu's). */
+  const onPopoverCopyQuote = () => {
+    if (popover?.mode === 'new') return copyQuote(popover.selection);
+    const location = selected ? parseLocation(selected.location) : null;
+    if (selected && location) return copyQuote({ location, quote: selected.quote });
+  };
   /**
    * Marknest: a PDF box's picture, drawn from the PDF as notes get it, to the clipboard. Called in the tap or
    * click itself, so the write starts while it still counts. The box stays whatever happens; a failure is said.
@@ -1154,7 +1162,7 @@ export function ReaderView({
       await navigator.clipboard.writeText(isEpub ? plainQuote(sel.quote) : sel.quote);
       setNotice('Copied');
     });
-  const copyQuote = (sel: SelectionInfo) =>
+  const copyQuote = (sel: { location: Location; quote: string }) =>
     attempt(async () => {
       const quote = isEpub ? plainQuote(sel.quote) : sel.quote;
       if (onCopyQuote) await onCopyQuote(sel.location, quote);
@@ -1188,6 +1196,8 @@ export function ReaderView({
     ];
   };
   const onPageContextMenu = useRef<(e: MouseEvent) => void>(() => {});
+  /** Marknest: the kind of pointer that last went down on the page, for a contextmenu that doesn't say (touchPress). */
+  const lastPointer = useRef('');
   useLayoutEffect(() => {
     onPageContextMenu.current = (e) => {
       if (e.defaultPrevented || pageCount < 1) return;
@@ -1197,6 +1207,10 @@ export function ReaderView({
       const menuItems = pageMenuItems(t, e.clientY);
       if (!menuItems) return;
       e.preventDefault();
+      // Marknest: a long-press with a finger or a pen is selecting text, and its handles adjust it next: no menu,
+      // and the selection popover stays (it comes, or moves, when the selection settles). The event is still
+      // cancelled, as before, so the system's own menu stays away too. A mouse's right-click, on a phone too, opens the menu.
+      if (touchPress(e, lastPointer.current)) return;
       // The menu takes over from the selection popover (the selection itself stays, for the menu's actions),
       // which stays away while the menu is open.
       if (popover?.mode === 'new') setPopover(null);
@@ -1209,8 +1223,15 @@ export function ReaderView({
     const host = hostRef.current;
     if (!host) return;
     const on = (e: MouseEvent) => onPageContextMenu.current(e);
+    const down = (e: PointerEvent) => {
+      lastPointer.current = e.pointerType ?? '';
+    };
+    host.addEventListener('pointerdown', down, true);
     host.addEventListener('contextmenu', on);
-    return () => host.removeEventListener('contextmenu', on);
+    return () => {
+      host.removeEventListener('pointerdown', down, true);
+      host.removeEventListener('contextmenu', on);
+    };
   }, []);
 
   // ---- toolbar: pages and zoom ----
@@ -1965,6 +1986,7 @@ export function ReaderView({
           // A box with no text has only a placeholder quote: nothing to translate or copy.
           onTranslate={translate && !selectedIsBlankBox ? openTranslation : undefined}
           onCopy={selectedIsBlankBox ? undefined : onCopy}
+          onCopyQuote={selectedIsBlankBox ? undefined : onPopoverCopyQuote}
           onCopyImage={selectedBox && selected ? () => copyBoxImage(parseLocation(selected.location)) : undefined}
           onDelete={onDelete}
           onClose={closePopover}

@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/SelectionPopover.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and a box's Copy image (its text's copy then called Copy text).
+// Changed for Marknest: import paths, a box's Copy image (its text's copy then called Copy text), and Copy quote with link under ….
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { coarsePointer, FLOAT_INSET, fixedOrigin, floatBounds, placeOver, TOUCH_HANDLE_GAP } from '../../lib/floating';
 import { ariaKeys, inPageArea, isEditable, keyText, modKey, shortcutKey } from '../../lib/keys';
@@ -21,6 +21,11 @@ interface Props {
   onCopy?: () => void;
   /** Marknest: a clicked PDF box: copies its picture. Its text's copy (onCopy, if it has text) is then called Copy text. */
   onCopyImage?: () => void;
+  /**
+   * Marknest: copies the quote as a blockquote with a link back to it, as the page's right-click menu does: under
+   * …, so a phone, whose long-press opens no menu, has it too. None (a box with no text in it): no ….
+   */
+  onCopyQuote?: () => void;
   onDelete: () => void;
   onClose: () => void;
   /** A clicked PDF box that has text: how it goes into notes, picture or text, and the switch. None: no switch. */
@@ -29,11 +34,13 @@ interface Props {
 
 const GAP = 8;
 
-export function SelectionPopover({ rect, mode, onColor, onNote, onThought, onTranslate, onCopy, onCopyImage, onDelete, onClose, boxAs }: Props) {
+export function SelectionPopover({ rect, mode, onColor, onNote, onThought, onTranslate, onCopy, onCopyImage, onCopyQuote, onDelete, onClose, boxAs }: Props) {
   const existing = mode.kind === 'existing' ? mode.annotation : null;
   const isExisting = existing !== null;
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(existing?.note ?? '');
+  /** Marknest: the … row is open. */
+  const [more, setMore] = useState(false);
 
   useEffect(() => {
     if (editing) return;
@@ -99,7 +106,7 @@ export function SelectionPopover({ rect, mode, onColor, onNote, onThought, onTra
     const left = placed.left - origin.x;
     const below = placed.below;
     setPos((p) => (p && p.top === top && p.left === left && p.below === below ? p : { top, left, below }));
-  }, [rect, editing, existing?.note]);
+  }, [rect, editing, existing?.note, more]);
 
   const style: CSSProperties = pos
     ? { position: 'fixed', top: pos.top, left: pos.left }
@@ -184,6 +191,18 @@ export function SelectionPopover({ rect, mode, onColor, onNote, onThought, onTra
               <span className="key-hint" aria-hidden="true">{keyText('⌘C')}</span>
             </button>
           )}
+          {onCopyQuote && (
+            <button
+              type="button"
+              className="popover-btn popover-more"
+              aria-label="More actions"
+              title="More actions"
+              aria-expanded={more}
+              onClick={() => setMore((m) => !m)}
+            >
+              …
+            </button>
+          )}
           {existing && (
             <>
               <span className="popover-sep" aria-hidden="true" />
@@ -192,6 +211,20 @@ export function SelectionPopover({ rect, mode, onColor, onNote, onThought, onTra
               </button>
             </>
           )}
+        </div>
+      )}
+      {!editing && more && onCopyQuote && (
+        <div className="popover-row popover-more-row" role="group" aria-label="More">
+          <button
+            type="button"
+            className="popover-btn"
+            onClick={() => {
+              setMore(false);
+              onCopyQuote();
+            }}
+          >
+            Copy quote with link
+          </button>
         </div>
       )}
       {!editing && existing && boxAs && (

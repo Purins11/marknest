@@ -2,7 +2,7 @@
  * Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
  * at commit 51f9634: src/App.css.
  * Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
- * Changed for Marknest: the container name (mn-).
+ * Changed for Marknest: the container name (mn-), and the popover's … row.
  */
 /* ---------- Tokens ---------- */
 :root {
@@ -462,8 +462,9 @@ body { background: var(--window); color: var(--text); overflow: hidden; }
 .dot:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 .popover-btn.danger:hover { color: #ff6961; }
 .popover-btn .key-hint { opacity: 0.55; }
-/* A PDF box's "In notes: Image | Text" (fork). */
-.popover-box-as { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+/* A PDF box's "In notes: Image | Text" (fork); the … row (Marknest). */
+.popover-box-as,
+.popover-more-row { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
 .popover-label { padding: 0 6px 0 4px; color: rgba(255, 255, 255, 0.6); }
 .popover-choice[aria-pressed='true'] { background: rgba(255, 255, 255, 0.2); }
 

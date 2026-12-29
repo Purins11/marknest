@@ -1,9 +1,9 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/test/touchSelection.test.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths, and touchPress.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TOUCH_SELECTION_SETTLE_MS, watchTouchSelection } from '../../src/books/lib/touchSelection';
+import { TOUCH_SELECTION_SETTLE_MS, touchPress, watchTouchSelection } from '../../src/books/lib/touchSelection';
 
 function pointerDown(target: Element, pointerType: string): void {
   const e = new Event('pointerdown', { bubbles: true });
@@ -107,5 +107,27 @@ describe('watchTouchSelection', () => {
     select(text(), 4, 12);
     vi.advanceTimersByTime(TOUCH_SELECTION_SETTLE_MS * 2);
     expect(settled).not.toHaveBeenCalled();
+  });
+});
+
+describe('touchPress (Marknest): a long-press’s contextmenu, not a right-click', () => {
+  const menuEvent = (pointerType?: string) => {
+    const e = new MouseEvent('contextmenu');
+    if (pointerType !== undefined) Object.defineProperty(e, 'pointerType', { value: pointerType });
+    return e;
+  };
+
+  it('goes by the event’s own pointerType: a finger or a pen, not a mouse (on a phone too)', () => {
+    expect(touchPress(menuEvent('touch'), 'mouse')).toBe(true);
+    expect(touchPress(menuEvent('pen'), 'mouse')).toBe(true);
+    expect(touchPress(menuEvent('mouse'), 'touch')).toBe(false);
+  });
+
+  it('where the event doesn’t say (no PointerEvent, or an empty type), the pointer that last went down does', () => {
+    expect(touchPress(menuEvent(), 'touch')).toBe(true);
+    expect(touchPress(menuEvent(''), 'touch')).toBe(true);
+    expect(touchPress(menuEvent(), 'mouse')).toBe(false);
+    // No pointer yet (the keyboard's menu key): not a long-press.
+    expect(touchPress(menuEvent(), '')).toBe(false);
   });
 });

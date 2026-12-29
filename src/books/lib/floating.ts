@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/lib/floating.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: Marknest’s scope class, and the window’s bottom above Obsidian’s bottom bars on a phone.
+// Changed for Marknest: Marknest’s scope class, the window’s bottom above Obsidian’s bottom bars on a phone, and more room for the handles.
 /**
  * Placement for the reader's floating UI (the selection popover, the page menu, the zoom menu), pure but
  * for floatBounds. In Obsidian the reader is one pane among others and its root clips what overflows it,
@@ -118,8 +118,11 @@ export function fixedOrigin(el: Element | null): { x: number; y: number } {
   }
 }
 
-/** Room under a touch selection for its drag handles, so a popover placed below doesn't cover them. */
-export const TOUCH_HANDLE_GAP = 28;
+/**
+ * Room under a touch selection for its drag handles, so a popover placed below doesn't cover them. Marknest: 36,
+ * not 28: Android's handles hang about 26px below a selection's text (its line's spacing, then the handle).
+ */
+export const TOUCH_HANDLE_GAP = 36;
 
 /** True on a touch screen without a precise pointer (phones, tablets without a trackpad). */
 export function coarsePointer(el: Element | null): boolean {

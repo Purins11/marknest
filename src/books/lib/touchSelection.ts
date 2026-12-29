@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/lib/touchSelection.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: touchPress (a long-press's contextmenu, for the reader's page menu).
 /**
  * Touch and pen selections end without a mouseup: a long-press selects a word, then the handles are
  * dragged, and nothing fires when the finger lifts. So after a touch or pen gesture began inside `root`,
@@ -12,6 +12,18 @@
 export const TOUCH_SELECTION_SETTLE_MS = 400;
 
 const isTouchLike = (e: PointerEvent): boolean => e.pointerType === 'touch' || e.pointerType === 'pen';
+
+/**
+ * Marknest: a `contextmenu` that comes from a long-press with a finger or a pen: text is being selected, and its
+ * handles adjust it next. The event's own pointerType says so; where it says nothing (a WebView whose
+ * contextmenu is no PointerEvent), the pointer that last went down does. A mouse's right-click is not one, on
+ * a phone too.
+ */
+export function touchPress(e: MouseEvent, lastPointer: string): boolean {
+  const own = 'pointerType' in e ? (e as PointerEvent).pointerType : '';
+  const type = typeof own === 'string' && own ? own : lastPointer;
+  return type === 'touch' || type === 'pen';
+}
 
 /** Calls `onSettled` when a touch selection in `root` settles (or is cleared). Returns the cleanup. */
 export function watchTouchSelection(root: HTMLElement, onSettled: () => void, settleMs = TOUCH_SELECTION_SETTLE_MS): () => void {
