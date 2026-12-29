@@ -1,10 +1,11 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), src/lib/keys.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
+import { asElement } from './dom';
 import { Platform } from 'obsidian';
 
 /** Typing targets keep their own keys. */
 export const isEditable = (t: EventTarget | null): boolean =>
-  t instanceof Element && t.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null;
+  !!asElement(t)?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
 
 /**
  * The key a bare letter or digit shortcut reads (T, N, 1–5): `e.key` when it is ASCII (the layout's own

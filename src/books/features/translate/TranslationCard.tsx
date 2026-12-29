@@ -9,7 +9,8 @@
 // Keyboard: focus moves into the card when it opens and to each state's main control (Download,
 // Cancel, the translation, Retry); Esc closes it (the reader puts focus back on the page); ⌘C with
 // nothing selected copies the translation; More ▾ is a menu (arrows, Home/End, a letter jumps, Esc
-// closes just the menu); timers are the window's (window.setTimeout and the like).
+// closes just the menu); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asNode } from '../../../lib/dom';
 import {
   useCallback,
   useEffect,
@@ -121,7 +122,7 @@ export function TranslationCard({ rect, host, text, context, onSaveThought, onCl
     const view = ref.current?.ownerDocument.defaultView ?? window;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
-      if (isEditable(e.target) && !(e.target instanceof Node && ref.current?.contains(e.target))) return;
+      if (isEditable(e.target) && !ref.current?.contains(asNode(e.target))) return;
       e.preventDefault();
       onCloseRef.current();
     };

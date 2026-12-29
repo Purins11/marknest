@@ -2,7 +2,8 @@
 // at commit 51f9634: src/features/marginalia/MarginNote.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: pressing a button in the note's bar doesn't focus the note yet (the click does),
-// so the note doesn't move to its line under the pointer before the click lands; type assertions TypeScript does not need are gone; timers are the window's (window.setTimeout and the like).
+// so the note doesn't move to its line under the pointer before the click lands; type assertions TypeScript does not need are gone; timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asElement } from '../../../lib/dom';
 import {
   useContext,
   useEffect,
@@ -40,7 +41,7 @@ const cx = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).
  * the note to its line, and the click would then land beside the button; the button's own click moves focus.
  */
 export function keepPlaceOnPress(e: { target: EventTarget | null; button: number; preventDefault(): void }): void {
-  if (e.button === 0 && e.target instanceof Element && e.target.closest('button')) e.preventDefault();
+  if (e.button === 0 && asElement(e.target)?.closest('button')) e.preventDefault();
 }
 
 export interface MarginNoteActions extends ThoughtMenuActions {
@@ -185,11 +186,11 @@ export function MarginNote({
     // note's mode and page must hold. The next real blur, or unmounting, releases it.
     // But what had focus may close meanwhile (the rename field commits on this blur): when the window
     // comes back, let go unless focus is still inside the note.
-    if (!document.hasFocus()) {
+    if (!(rootRef.current?.doc ?? activeDocument).hasFocus()) {
       if (!windowReturn.current) {
         const onReturn = () => {
           windowReturn.current = null;
-          if (!rootRef.current?.contains(document.activeElement)) leave();
+          if (!rootRef.current?.contains(activeDocument.activeElement)) leave();
         };
         window.addEventListener('focus', onReturn, { once: true });
         windowReturn.current = () => window.removeEventListener('focus', onReturn);

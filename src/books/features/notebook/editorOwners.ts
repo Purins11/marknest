@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/editorOwners.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: In a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
 import {
   createContext,
   useCallback,
@@ -121,7 +121,7 @@ export function useEditorOwner(id: string, surface: Surface): EditorOwnerState {
       // A microtask later: CodeMirror's blur handler has flushed by then, and focus that only moved
       // within the box (or came straight back) keeps the claim.
       queueMicrotask(() => {
-        if (!box.isConnected || !box.contains(document.activeElement)) owners.blur(id, surface);
+        if (!box.isConnected || !box.contains(activeDocument.activeElement)) owners.blur(id, surface);
       });
     },
     [owners, id, surface],

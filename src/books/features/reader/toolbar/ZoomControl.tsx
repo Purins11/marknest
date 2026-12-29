@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/toolbar/ZoomControl.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: In a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asNode } from '../../../../lib/dom';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { FLOAT_INSET, floatBounds, shiftInto } from '../../../lib/floating';
 import { stepZoom, ZOOM_MAX, ZOOM_MIN, ZOOM_PRESETS } from '../../../renderers/pdf/zoom';
@@ -91,12 +92,13 @@ export function ZoomControl({
     const menu = menuRef.current;
     (menu?.querySelector<HTMLElement>('[aria-checked="true"]') ?? menu?.querySelector<HTMLElement>('[role="menuitemradio"]'))?.focus();
     const onDown = (e: MouseEvent) => {
-      const t = e.target as Node | null;
+      const t = asNode(e.target);
       if (t && (menuRef.current?.contains(t) || triggerRef.current?.contains(t))) return;
       setOpen(false);
     };
-    document.addEventListener('mousedown', onDown, true);
-    return () => document.removeEventListener('mousedown', onDown, true);
+    const doc = triggerRef.current?.doc ?? activeDocument;
+    doc.addEventListener('mousedown', onDown, true);
+    return () => doc.removeEventListener('mousedown', onDown, true);
   }, [open]);
 
   const close = () => {
@@ -111,7 +113,7 @@ export function ZoomControl({
   };
   const onMenuKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []);
-    const i = items.indexOf(document.activeElement as HTMLElement);
+    const i = items.indexOf(activeDocument.activeElement as HTMLElement);
     const focusAt = (j: number) => items[(j + items.length) % items.length]?.focus();
     if (e.key === 'Escape') {
       e.preventDefault();

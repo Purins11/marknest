@@ -7,6 +7,7 @@
 //
 // Keyboard: focus moves into the card and to each state's main control; Esc closes it (or just More ▾);
 // Ctrl/⌘+C with nothing selected copies the translation.
+import { asNode } from '../lib/dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { coarsePointer, fixedOrigin, floatBounds, FLOAT_INSET, placeOver, TOUCH_HANDLE_GAP } from '../lib/floating';
 import { isEditable, modChord, modHint } from '../lib/keys';
@@ -109,7 +110,7 @@ export function TranslationCard({ rect, host, text, onSave, onClose }: Translati
   // ---- keyboard ----
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const inCard = e.target instanceof Node && !!ref.current?.contains(e.target);
+      const inCard = !!ref.current?.contains(asNode(e.target));
       if (!inCard && isEditable(e.target)) return;
       if (e.key === 'Escape' && !e.isComposing) {
         e.preventDefault();

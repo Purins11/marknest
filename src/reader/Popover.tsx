@@ -1,5 +1,6 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), src/features/reader/SelectionPopover.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
+import { asElement } from '../lib/dom';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { coarsePointer, FLOAT_INSET, fixedOrigin, floatBounds, placeOver, TOUCH_HANDLE_GAP } from '../lib/floating';
 import { isEditable, modChord, modHint, shortcutKey } from '../lib/keys';
@@ -39,14 +40,14 @@ export function Popover({ rect, mode, root, onColor, onNote, onThought, onTransl
       // Copy on a clicked highlight (no live text selection) copies its text. With a live selection,
       // the native copy handles it.
       const copyChord = modChord(e) && e.key.toLowerCase() === 'c';
-      if (isExisting && !e.repeat && copyChord && !window.getSelection()?.toString()) {
+      if (isExisting && !e.repeat && copyChord && !activeWindow.getSelection()?.toString()) {
         e.preventDefault();
         onCopy();
         return;
       }
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-      const t = e.target;
-      const inPage = !(t instanceof Element) || t === document.body || root.contains(t) || t.closest('.mn-popover') !== null;
+      const t = asElement(e.target);
+      const inPage = !t || t === t.ownerDocument.body || root.contains(t) || t.closest('.mn-popover') !== null;
       if (!inPage) return;
       const k = shortcutKey(e);
       const i = ['1', '2', '3', '4', '5'].indexOf(k);
@@ -111,7 +112,7 @@ export function Popover({ rect, mode, root, onColor, onNote, onThought, onTransl
       aria-label="Highlight actions"
       // keep the text selection alive when clicking buttons
       onMouseDown={(e) => {
-        if (!(e.target instanceof HTMLTextAreaElement)) e.preventDefault();
+        if (!asElement(e.target)?.instanceOf(HTMLTextAreaElement)) e.preventDefault();
       }}
     >
       {editing && onNote ? (

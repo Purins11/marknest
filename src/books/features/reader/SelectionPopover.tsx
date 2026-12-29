@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/SelectionPopover.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, a box's Copy image (its text's copy then called Copy text), and Copy quote with link under ….
+// Changed for Marknest: import paths, a box's Copy image (its text's copy then called Copy text), and Copy quote with link under …; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asElement } from '../../../lib/dom';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { coarsePointer, FLOAT_INSET, fixedOrigin, floatBounds, placeOver, TOUCH_HANDLE_GAP } from '../../lib/floating';
 import { ariaKeys, inPageArea, isEditable, keyText, modKey, shortcutKey } from '../../lib/keys';
@@ -49,14 +50,14 @@ export function SelectionPopover({ rect, mode, onColor, onNote, onThought, onTra
       // ⌘C (Ctrl+C off macOS) on a clicked highlight (no live text selection) copies its quote; ⌘⇧C (Contents) and other
       // chords on C are not copy. With a live selection, the native copy handles it.
       const copyChord = modKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c';
-      if (isExisting && onCopy && !e.repeat && copyChord && !window.getSelection()?.toString()) {
+      if (isExisting && onCopy && !e.repeat && copyChord && !activeWindow.getSelection()?.toString()) {
         e.preventDefault();
         onCopy();
         return;
       }
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       // Bare keys belong to the page (or this popover): not to a focused search result, notebook or toolbar button.
-      if (!inPageArea(e.target) && !(e.target instanceof Element && e.target.closest('.popover'))) return;
+      if (!inPageArea(e.target) && !asElement(e.target)?.closest('.popover')) return;
       // A non-Latin layout (Ukrainian) reads the key's QWERTY place.
       const k = shortcutKey(e);
       const i = ['1', '2', '3', '4', '5'].indexOf(k);
@@ -121,7 +122,7 @@ export function SelectionPopover({ rect, mode, onColor, onNote, onThought, onTra
       aria-label="Annotation actions"
       // keep the text selection alive when clicking buttons
       onMouseDown={(e) => {
-        if (!(e.target instanceof HTMLTextAreaElement)) e.preventDefault();
+        if (!asElement(e.target)?.instanceOf(HTMLTextAreaElement)) e.preventDefault();
       }}
     >
       {editing ? (

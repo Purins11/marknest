@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/renderers/pdf/PdfRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and a box's picture for Copy image (boxPicture); timers are the window's (window.setTimeout and the like).
+// Changed for Marknest: import paths, and a box's picture for Copy image (boxPicture); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asElement } from '../../../lib/dom';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask, TextLayer } from 'pdfjs-dist';
 import { pdfjs, pdfjsDocOptions } from './pdfjsProvider';
 import { drawBox } from '../../boxImages/render';
@@ -88,7 +89,7 @@ const CLOSED = Symbol('closed');
 const round4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
 /** The event happened on a text box (fork): the page under it neither selects, nor draws, nor opens a highlight. */
-const onTextBox = (target: EventTarget | null): boolean => target instanceof Element && !!target.closest('.pdf-tb');
+const onTextBox = (target: EventTarget | null): boolean => !!asElement(target)?.closest('.pdf-tb');
 
 /** A box's rectangle on a page whose box is `page` (any frame: client or page-relative). */
 const boxRect = (b: PdfBox, page: { left: number; top: number; width: number; height: number }): DOMRect =>
@@ -317,7 +318,7 @@ export class PdfRenderer implements RendererAdapter {
     this.textMode = on;
     if (on) {
       this.scroller.dataset.textMode = '';
-      window.getSelection()?.removeAllRanges();
+      this.scroller.doc.getSelection()?.removeAllRanges();
       this.setHover(null);
     } else {
       delete this.scroller.dataset.textMode;
@@ -350,7 +351,7 @@ export class PdfRenderer implements RendererAdapter {
     this.boxMode = on;
     if (on) {
       this.scroller.dataset.boxMode = '';
-      window.getSelection()?.removeAllRanges();
+      this.scroller.doc.getSelection()?.removeAllRanges();
       this.setHover(null);
     } else {
       delete this.scroller.dataset.boxMode;
@@ -1216,7 +1217,7 @@ export class PdfRenderer implements RendererAdapter {
    */
   private highlightAt(target: EventTarget | null, x: number, y: number): { id: string; rect: DOMRect } | null {
     if (onTextBox(target)) return null; // a text box covers what is under it (fork)
-    const pageEl = target instanceof Element ? target.closest<HTMLElement>('.pdf-page') : null;
+    const pageEl = asElement(target)?.closest<HTMLElement>('.pdf-page') ?? null;
     const ps = pageEl ? this.pages[Number(pageEl.dataset.page) - 1] : undefined;
     if (!ps?.ready || ps.hlBoxes.length === 0) return null;
     const page = ps.el.getBoundingClientRect();
@@ -1384,7 +1385,7 @@ export class PdfRenderer implements RendererAdapter {
    * nothing is selected or the selection isn't in a rendered page's text.
    */
   currentSelection(): SelectionInfo | null {
-    const sel = window.getSelection();
+    const sel = this.scroller.doc.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
     const range = sel.getRangeAt(0);
     const res = rangeToPageOffsets(
@@ -1405,7 +1406,7 @@ export class PdfRenderer implements RendererAdapter {
 
   /** The page under a pointer event, if it is rendered (a box needs its text layer). */
   private renderedPageAt(e: PointerEvent): PageState | null {
-    const pageEl = e.target instanceof Element ? e.target.closest<HTMLElement>('.pdf-page') : null;
+    const pageEl = asElement(e.target)?.closest<HTMLElement>('.pdf-page') ?? null;
     const ps = pageEl ? this.pages[Number(pageEl.dataset.page) - 1] : undefined;
     return ps?.ready ? ps : null;
   }
@@ -1417,7 +1418,7 @@ export class PdfRenderer implements RendererAdapter {
     if (!ps) return;
     // No text selection, no native drag, no touch scroll: this drag draws.
     e.preventDefault();
-    window.getSelection()?.removeAllRanges();
+    this.scroller.doc.getSelection()?.removeAllRanges();
     const page = ps.el.getBoundingClientRect();
     if (page.width <= 0 || page.height <= 0) return;
     const el = document.createElement('div');
@@ -1511,7 +1512,7 @@ export class PdfRenderer implements RendererAdapter {
     const idx = indexText(ps.textLayer);
     const runs: CharBox[] = [];
     const chars: CharBox[] = [];
-    const range = document.createRange();
+    const range = ps.textLayer.doc.createRange();
     for (const seg of idx.segments) {
       if (seg.br || seg.length === 0) continue;
       const host = seg.node.parentElement;
@@ -1587,7 +1588,7 @@ export class PdfRenderer implements RendererAdapter {
       this.swallowClick = false;
       return;
     }
-    const sel = window.getSelection();
+    const sel = this.scroller.doc.getSelection();
     if (sel && !sel.isCollapsed) return;
     const hit = this.highlightAt(e.target, e.clientX, e.clientY);
     if (hit) this.clickEm.emit(hit);

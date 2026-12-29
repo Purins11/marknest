@@ -5,7 +5,8 @@
 // the pane menu offers "Open book note" only when the host has book notes, and the host makes a note there is none of yet;
 // a box's picture copied as it is drawn (copyBoxOnDraw);
 // an error while the reader draws shows what happened and Try again (ReaderErrorBoundary), not an empty pane; and the
-// view's own class (CSS.readerView), by which styles.css keeps a phone's on-screen keyboard from taking the reader's height.
+// view's own class (CSS.readerView), by which styles.css keeps a phone's on-screen keyboard from taking the reader's height; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asElement } from '../../lib/dom';
 import { CSS, VIEW } from '../../names';
 import { FileView, Menu, Notice, Scope, type HoverParent, type HoverPopover, type TFile, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { Component, Fragment, StrictMode, useLayoutEffect, useSyncExternalStore, type ErrorInfo, type ReactNode } from 'react';
@@ -135,7 +136,7 @@ const NO_BACKLINKS: Backlink[] = [];
 
 /** A key event's target when no element has focus: the window, the document, its root or body. */
 const nothingFocused = (t: EventTarget | null): boolean =>
-  !(t instanceof Element) || t === t.ownerDocument.body || t === t.ownerDocument.documentElement;
+  !asElement(t) || t === asElement(t)?.ownerDocument.body || t === asElement(t)?.ownerDocument.documentElement;
 
 /** The text of the view's one status region: kept by the view, so it lives across Pending and the reader. */
 class StatusText {
@@ -338,7 +339,7 @@ export class MarginView extends FileView implements HoverParent {
     super.setEphemeralState(state);
     if (!(state && typeof state === 'object' && (state as { focus?: unknown }).focus)) return;
     const el = this.rootEl;
-    if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    if (el && !el.contains(el.doc.activeElement)) el.focus({ preventScroll: true });
   }
 
   async onOpen(): Promise<void> {
@@ -347,7 +348,7 @@ export class MarginView extends FileView implements HoverParent {
     this.registerEvent(
       this.app.workspace.on('active-leaf-change', (leaf) => {
         const el = this.rootEl;
-        if (leaf !== this.leaf || !el || el.contains(document.activeElement)) return;
+        if (leaf !== this.leaf || !el || el.contains(el.doc.activeElement)) return;
         el.focus({ preventScroll: true });
       }),
     );

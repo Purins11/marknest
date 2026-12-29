@@ -1,3 +1,4 @@
+import { asNode, asElement } from '../lib/dom';
 import { useEffect, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { findHighlight, findPart, partIn, planHighlight, unionSpots } from '../anchor/anchor';
@@ -150,7 +151,7 @@ export class ReadingSession {
     });
     this.marks.appendChild(this.plus);
     this.marks.addEventListener('click', (e) => {
-      const mark = e.target instanceof Element ? e.target.closest<HTMLElement>('.mn-mark') : null;
+      const mark = asElement(e.target)?.closest<HTMLElement>('.mn-mark') ?? null;
       if (!mark || !this.path) return;
       e.preventDefault();
       this.host?.openNotebook(this.path, mark.dataset.focus);
@@ -196,10 +197,10 @@ export class ReadingSession {
     const onClick = (e: MouseEvent) => this.onClick(e);
     const onScroll = () => this.repositionSoon();
     const onDocDown = (e: PointerEvent) => {
-      const t = e.target;
-      if (!(t instanceof Node)) return;
+      const t = asNode(e.target);
+      if (!t) return;
       // The card closes on a press anywhere but on it (a new selection, a highlight, another pane).
-      if (this.state.card && !(t instanceof Element && t.closest('.mn-tc'))) this.closeCard();
+      if (this.state.card && !asElement(t)?.closest('.mn-tc')) this.closeCard();
       if (this.ui.contains(t) || el.contains(t)) return;
       if (this.state.popover) this.closePopover(false);
     };
@@ -652,7 +653,7 @@ export class ReadingSession {
     const sel = this.view.readingEl.ownerDocument.getSelection();
     if (sel && !sel.isCollapsed) return;
     // A link keeps its own click; it isn't a highlight click either.
-    if (e.target instanceof Element && e.target.closest('a, button, input, .internal-embed')) return;
+    if (asElement(e.target)?.closest('a, button, input, .internal-embed')) return;
     const id = this.hitAt(e.clientX, e.clientY);
     if (!id) {
       if (this.state.popover?.kind === 'existing') this.closePopover(false);

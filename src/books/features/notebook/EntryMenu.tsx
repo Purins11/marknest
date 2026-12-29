@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/EntryMenu.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: In a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asNode } from '../../../lib/dom';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 export interface MenuItem {
@@ -20,12 +21,13 @@ export function EntryMenu({ label, items }: { label: string; items: MenuItem[] }
     if (!open) return;
     menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const onDown = (e: MouseEvent) => {
-      const t = e.target as Node | null;
+      const t = asNode(e.target);
       if (t && (menuRef.current?.contains(t) || triggerRef.current?.contains(t))) return;
       setOpen(false);
     };
-    document.addEventListener('mousedown', onDown, true);
-    return () => document.removeEventListener('mousedown', onDown, true);
+    const doc = triggerRef.current?.doc ?? activeDocument;
+    doc.addEventListener('mousedown', onDown, true);
+    return () => doc.removeEventListener('mousedown', onDown, true);
   }, [open]);
 
   const close = () => {
@@ -35,7 +37,7 @@ export function EntryMenu({ label, items }: { label: string; items: MenuItem[] }
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const els = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
-    const i = els.indexOf(document.activeElement as HTMLElement);
+    const i = els.indexOf(activeDocument.activeElement as HTMLElement);
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();

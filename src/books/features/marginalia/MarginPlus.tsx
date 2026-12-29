@@ -2,7 +2,8 @@
 // at commit 51f9634: src/features/marginalia/MarginPlus.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths; a press that began on a note, a button or another margin part adds
-// nothing, even when what it pressed has moved away by the time the click comes.
+// nothing, even when what it pressed has moved away by the time the click comes; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asElement } from '../../../lib/dom';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { spotOf } from '../../model/location';
 import type { Location } from '../../model/types';
@@ -74,7 +75,7 @@ export function MarginPlus({ scroller, layout, columnRight, pointAt, onAdd }: Ma
     if (!scroller) return;
     const show = (next: Spot | null) => setSpot((cur) => (sameSpot(cur, next) ? cur : next));
     const onMove = (e: MouseEvent) => {
-      const t = e.target instanceof Element ? e.target : null;
+      const t = asElement(e.target);
       if (t?.closest('.margin-plus')) return; // on the "+" itself: keep it where it is
       if (e.buttons !== 0 || t?.closest(MARGIN_PARTS)) return show(null);
       const { layout: l, columnRight: right, pointAt: at } = latest.current;
@@ -94,12 +95,12 @@ export function MarginPlus({ scroller, layout, columnRight, pointAt, onAdd }: Ma
     let down: { x: number; y: number; dismisses: boolean; onPart: boolean } | null = null;
     const onDown = (e: MouseEvent) => {
       // Read before the press moves focus (that happens after mousedown's listeners).
-      const sel = window.getSelection();
+      const sel = scroller.doc.getSelection();
       const hadSelection = !!sel && !sel.isCollapsed && sel.toString().trim() !== '';
-      const active = document.activeElement;
-      const writing = active instanceof Element && active.closest('.margin-note, .nb-thought, .margin-card') !== null;
+      const active = activeDocument.activeElement;
+      const writing = !!active?.closest('.margin-note, .nb-thought, .margin-card');
       const cardOpen = scroller.querySelector('.margin-card') !== null;
-      const t = e.target instanceof Element ? e.target : null;
+      const t = asElement(e.target);
       down = { x: e.clientX, y: e.clientY, dismisses: hadSelection || writing || cardOpen, onPart: !!t?.closest(NOT_EMPTY) };
     };
     const onClick = (e: MouseEvent) => {
@@ -110,7 +111,7 @@ export function MarginPlus({ scroller, layout, columnRight, pointAt, onAdd }: Ma
       if (!start || start.dismisses || start.onPart) return;
       if (e.button !== 0 || e.detail > 1 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (Math.abs(e.clientX - start.x) > CLICK_SLOP || Math.abs(e.clientY - start.y) > CLICK_SLOP) return;
-      const t = e.target instanceof Element ? e.target : null;
+      const t = asElement(e.target);
       if (t?.closest(NOT_EMPTY)) return;
       const { layout: l, columnRight: right, pointAt: at, onAdd: add } = latest.current;
       const box = scroller.getBoundingClientRect();

@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/marginalia/MarginBacklink.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: In a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asNode } from '../../../lib/dom';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import type { Backlink, BacklinkMarker } from './backlinks';
 
@@ -72,15 +73,19 @@ export function MarginBacklink({
   useEffect(() => {
     if (!open) return;
     const onDown = (e: Event) => {
-      const t = e.target instanceof Node ? e.target : null;
+      const t = asNode(e.target);
       if (t && (chipRef.current?.contains(t) || popRef.current?.contains(t))) return;
       onClose();
     };
-    document.addEventListener('mousedown', onDown, true);
-    return () => document.removeEventListener('mousedown', onDown, true);
+    const doc = chipRef.current?.doc ?? activeDocument;
+    doc.addEventListener('mousedown', onDown, true);
+    return () => doc.removeEventListener('mousedown', onDown, true);
   }, [open, onClose]);
 
-  const inside = (n: EventTarget | null) => n instanceof Node && (!!chipRef.current?.contains(n) || !!popRef.current?.contains(n));
+  const inside = (target: EventTarget | null) => {
+    const n = asNode(target);
+    return !!n && (!!chipRef.current?.contains(n) || !!popRef.current?.contains(n));
+  };
   // Focus left both the chip and the list (Tab out, a click on something focusable elsewhere): closed.
   const onBlur = (e: FocusEvent) => {
     if (open && !inside(e.relatedTarget)) onClose();
@@ -95,7 +100,7 @@ export function MarginBacklink({
   };
   const onListKeyDown = (e: KeyboardEvent) => {
     const rows = Array.from(popRef.current?.querySelectorAll<HTMLButtonElement>('.margin-backlink-item') ?? []);
-    const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+    const at = rows.indexOf(activeDocument.activeElement as HTMLButtonElement);
     const n = rows.length;
     const next =
       e.key === 'ArrowDown' ? (at + 1) % n : e.key === 'ArrowUp' ? (at - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;

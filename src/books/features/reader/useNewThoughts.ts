@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/useNewThoughts.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths; timers are the window's (window.setTimeout and the like).
+// Changed for Marknest: import paths; timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asElement } from '../../../lib/dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Annotation, Location, Thought } from '../../model/types';
 import * as bodySaves from '../notebook/bodySaves';
@@ -40,8 +41,8 @@ export const UNDO_MS = 6000;
 
 /** The thought whose note, notebook entry or writing sheet has focus now (its editor, label, menu or preview), if any. */
 function focusedThought(): string | null {
-  const active = document.activeElement;
-  if (!(active instanceof Element)) return null;
+  const active = activeDocument.activeElement;
+  if (!active) return null;
   return active.closest<HTMLElement>('.margin-note, .nb-thought, .writing-sheet')?.dataset.thoughtId ?? null;
 }
 
@@ -210,7 +211,7 @@ export function useNewThoughts({
       return;
     }
     // The window went to the background (⌘Tab): the reader hasn't left the thought. Look again on return.
-    if (!document.hasFocus()) {
+    if (!(root?.doc ?? activeDocument).hasFocus()) {
       const onReturn = () => {
         windowWaits.current.delete(undo);
         check(id);
@@ -269,7 +270,7 @@ export function useNewThoughts({
   useEffect(() => {
     if (!root) return;
     const onFocusOut = (e: FocusEvent) => {
-      const t = e.target instanceof Element ? e.target : null;
+      const t = asElement(e.target);
       if (!t?.closest('.thought-editor')) return;
       const id = t.closest<HTMLElement>('.margin-note, .nb-thought')?.dataset.thoughtId;
       if (id && drafts.current.has(id)) checkSoon(id);
@@ -283,7 +284,7 @@ export function useNewThoughts({
   // for the pointer to come up, plus a task, so the click has happened (a popover opened, a menu, a rename).
   useEffect(() => {
     const onDown = (e: Event) => {
-      const t = e.target instanceof Element ? e.target : null;
+      const t = asElement(e.target);
       press.current = {
         down: true,
         thought: thoughtAt(t),
@@ -302,13 +303,14 @@ export function useNewThoughts({
         if (press.current === p) press.current = null;
       });
     };
-    document.addEventListener('pointerdown', onDown, true);
-    document.addEventListener('pointerup', onUp, true);
-    document.addEventListener('pointercancel', onUp, true);
+    const doc = root?.doc ?? activeDocument;
+    doc.addEventListener('pointerdown', onDown, true);
+    doc.addEventListener('pointerup', onUp, true);
+    doc.addEventListener('pointercancel', onUp, true);
     return () => {
-      document.removeEventListener('pointerdown', onDown, true);
-      document.removeEventListener('pointerup', onUp, true);
-      document.removeEventListener('pointercancel', onUp, true);
+      doc.removeEventListener('pointerdown', onDown, true);
+      doc.removeEventListener('pointerup', onUp, true);
+      doc.removeEventListener('pointercancel', onUp, true);
     };
   }, [root, later, check]);
 

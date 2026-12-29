@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/renderers/epub/EpubRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths; timers are the window's (window.setTimeout and the like).
+// Changed for Marknest: import paths; timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asElement } from '../../../lib/dom';
 import { epubLocation, epubPoint, serializeLocation, spotOf } from '../../model/location';
 import { watchTouchSelection } from '../../lib/touchSelection';
 import type { EpubLocationValue, Location, OutlineEntry } from '../../model/types';
@@ -282,7 +283,7 @@ export class EpubRenderer implements RendererAdapter {
     let chars = 0;
     for (const s of pkg.sections) {
       const xhtml = pkg.text(s.href) ?? '';
-      const out = sanitizeSection(xhtml, { section: s.index, path: s.href, pkg, doc: document, budget });
+      const out = sanitizeSection(xhtml, { section: s.index, path: s.href, pkg, doc: this.bookEl.doc, budget });
       // Ids are unique per section (sanitiser) and per book instance (here): two panes on one book never share one.
       out.root.querySelectorAll<HTMLElement>('[id]').forEach((el) => (el.id = `${this.uid}-${el.id}`));
       // An internal link has no href (nothing navigates the reader's page): focusable and announced as a
@@ -396,7 +397,7 @@ export class EpubRenderer implements RendererAdapter {
    */
   currentSelection(): SelectionInfo | null {
     if (!this.ready || this.closed) return null;
-    const sel = window.getSelection();
+    const sel = this.bookEl.doc.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
     const range = sel.getRangeAt(0);
     const res = rangeToPageOffsets(range, this.sections.map((ps) => ({ page: ps.section, el: ps.root })));
@@ -1158,7 +1159,7 @@ export class EpubRenderer implements RendererAdapter {
     if (o >= stop) return null;
     const seg = segmentAt(segments, o);
     if (!seg || seg.br) return null;
-    const range = document.createRange();
+    const range = this.bookEl.doc.createRange();
     range.setStart(seg.node, o - seg.start);
     range.setEnd(seg.node, Math.min(seg.node.length, o - seg.start + 1));
     return Array.from(range.getClientRects()).find((r) => r.height > 0) ?? null;
@@ -1268,7 +1269,7 @@ export class EpubRenderer implements RendererAdapter {
 
   /** The highlight rect under (x, y) in the section holding `target`; one page box read, rects from hlBoxes. */
   private highlightAt(target: EventTarget | null, x: number, y: number): { id: string; rect: DOMRect } | null {
-    const pageEl = target instanceof Element ? target.closest<HTMLElement>('.pdf-page') : null;
+    const pageEl = asElement(target)?.closest<HTMLElement>('.pdf-page') ?? null;
     if (!pageEl || !this.bookEl.contains(pageEl)) return null;
     const ps = this.sections[Number(pageEl.dataset.page) - 1];
     if (!ps || ps.hlBoxes.length === 0) return null;
@@ -1299,7 +1300,7 @@ export class EpubRenderer implements RendererAdapter {
   }
 
   private handleClick(e: MouseEvent): void {
-    const sel = window.getSelection();
+    const sel = this.bookEl.doc.getSelection();
     if (sel && !sel.isCollapsed) return;
     const hit = this.highlightAt(e.target, e.clientX, e.clientY);
     if (hit) this.clickEm.emit(hit);
@@ -1358,14 +1359,14 @@ export class EpubRenderer implements RendererAdapter {
       }
     };
     const onClick = (e: MouseEvent) => {
-      const t = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-epub-target]') : null;
+      const t = asElement(e.target)?.closest<HTMLElement>('[data-epub-target]') ?? null;
       if (t && this.bookEl.contains(t)) {
         e.preventDefault();
         this.followLink(t);
         return;
       }
       // An external link (http/https/mailto) keeps its default; it isn't a highlight click either.
-      if (e.target instanceof Element && e.target.closest('a[href]')) return;
+      if (asElement(e.target)?.closest('a[href]')) return;
       this.handleClick(e);
     };
     // Only the main button selects: a right-click's mouseup (its menu is open by then) must not bring the
@@ -1383,7 +1384,7 @@ export class EpubRenderer implements RendererAdapter {
     // Enter on a focused internal link follows it, as a click does.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      const t = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-epub-target]') : null;
+      const t = asElement(e.target)?.closest<HTMLElement>('[data-epub-target]') ?? null;
       if (!t || !this.bookEl.contains(t)) return;
       e.preventDefault();
       this.followLink(t);
@@ -1461,7 +1462,7 @@ export function measureTextLines(root: HTMLElement): LineBox[] {
 export function measureSegmentLines(segments: readonly Segment[]): LineBox[] {
   const lines: LineBox[] = [];
   let cur: LineBox | null = null;
-  const range = document.createRange();
+  const range = (segments[0]?.node.doc ?? activeDocument).createRange();
   for (const seg of segments) {
     if (seg.br) continue;
     const node = seg.node;
@@ -1600,7 +1601,7 @@ function runWithin(segments: readonly Segment[], el: Element): [number, number] 
 
 /** The segments of `parent` after block `before` and before block `after` (null: its start / end), as [from, to). */
 function runBetween(segments: readonly Segment[], parent: Element, before: Element | null, after: Element | null): [number, number] {
-  const range = document.createRange();
+  const range = parent.doc.createRange();
   if (before) range.setStartAfter(before);
   else range.setStart(parent, 0);
   if (after) range.setEndBefore(after);
@@ -1619,7 +1620,7 @@ const nonBlank = (seg: Segment) => !seg.br && seg.node.data.trim() !== '';
  * a non-blank segment that has a box. Assumes the run's text flows top to bottom.
  */
 export function bisectRun(segments: readonly Segment[], from: number, to: number, y: number): [number, number] | null {
-  const range = document.createRange();
+  const range = (segments[from]?.node.doc ?? activeDocument).createRange();
   const boxOf = (seg: Segment): DOMRect | null => {
     range.selectNodeContents(seg.node);
     const r = range.getBoundingClientRect();
@@ -1665,7 +1666,7 @@ export function rangeIn(idx: TextIndex, start: number, end: number): Range | nul
   const s = segmentAt(idx.segments, start);
   const e = segmentEndingAt(idx.segments, end);
   if (!s || !e) return null;
-  const r = document.createRange();
+  const r = s.node.doc.createRange();
   if (s.br) r.setStartBefore(s.node);
   else r.setStart(s.node, start - s.start);
   if (e.br) r.setEndAfter(e.node);

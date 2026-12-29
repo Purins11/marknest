@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/mirror/outline.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, the book notes' name, and Marknest's name in the warning; type assertions TypeScript does not need are gone.
+// Changed for Marknest: import paths, the book notes' name, and Marknest's name in the warning; type assertions TypeScript does not need are gone; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
 import { epubLocation } from '../model/location';
 import type { Format, OutlineEntry } from '../model/types';
 import { openEpub, type EpubPackage, type EpubTocEntry } from '../renderers/epub/epubPackage';
@@ -15,7 +15,7 @@ import { pdfjsDocOptions, type PdfjsLib } from '../renderers/pdf/pdfjsProvider';
  * and an entry that names a fragment also at that element's text offset (`at`), so two entries in one
  * section split it. Only sections a fragment entry points into are sanitised; no pdf.js, no rendering.
  */
-export function epubOutline(pkg: EpubPackage, doc: Document = document): OutlineEntry[] {
+export function epubOutline(pkg: EpubPackage, doc: Document = activeDocument): OutlineEntry[] {
   const roots = new Map<number, HTMLElement | null>();
   const rootOf = (section: number): HTMLElement | null => {
     if (!roots.has(section)) {

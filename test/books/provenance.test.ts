@@ -21,6 +21,7 @@ const OWN = new Set([
   'test/books/inboxMarks.test.ts',
   'test/books/marginPress.test.tsx',
   'test/books/deviceStorage.test.ts',
+  'test/books/obsidian-dom.d.ts',
   'test/books/feature.test.ts',
   'test/books/importReadside.test.ts',
   'test/books/noteWriter.test.ts',

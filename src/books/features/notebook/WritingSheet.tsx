@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/WritingSheet.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asHTMLElement } from '../../../lib/dom';
 import type { EditorView } from '@codemirror/view';
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { isImageBox, listedQuote } from '../../lib/boxes';
@@ -56,7 +57,7 @@ export function WritingSheet({ thought, thoughts, annotations, onSave, onSwitch,
 
   // Focus goes back where it came from (the ⤢ button, the margin note) when the sheet closes.
   useLayoutEffect(() => {
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const before = asHTMLElement(activeDocument.activeElement);
     return () => {
       if (before?.isConnected && !before.closest('.writing-sheet')) before.focus({ preventScroll: true });
     };

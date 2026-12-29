@@ -3,7 +3,8 @@
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, and a box being written in looks again when its scroller is resized (Obsidian on
 // a phone makes room for the keyboard by shrinking the app; the visual viewport stays as it was), and the box clears
-// its height before measuring (the stylesheet's auto) instead of writing auto.
+// its height before measuring (the stylesheet's auto) instead of writing auto; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asNode } from '../../../../lib/dom';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { movedBox, resizedBox, sameBox, textParts, type TextBoxPlace } from '../../../lib/textBoxes';
@@ -312,7 +313,7 @@ function TextBox({
       onBlur={(e) => {
         if (!editing) return;
         // Focus moving within the box (the text, its tools) is still writing.
-        if (e.relatedTarget instanceof Node && root.current?.contains(e.relatedTarget)) return;
+        if (root.current?.contains(asNode(e.relatedTarget))) return;
         // The window lost focus (another app): the box stays open, and gets focus back with the window.
         if (!e.currentTarget.ownerDocument.hasFocus()) return;
         leave('leave');

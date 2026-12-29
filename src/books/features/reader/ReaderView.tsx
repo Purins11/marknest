@@ -2,7 +2,8 @@
 // at commit 51f9634: src/features/reader/ReaderView.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, the container name in a comment, the notebook's back button (onBack), a PDF box's Copy image and Copy text (copied right after boxing, with copyBoxOnDraw),
-// no page menu on a touch long-press (the selection and its handles come first), and Copy quote with link under the popover's …; a reload of the thoughts is let run on its own (void); timers are the window's (window.setTimeout and the like).
+// no page menu on a touch long-press (the selection and its handles come first), and Copy quote with link under the popover's …; a reload of the thoughts is let run on its own (void); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asNode, asElement, asHTMLElement } from '../../../lib/dom';
 import { backend } from '../../lib/backend';
 import { buildMarginUrl, parseMarginUrl } from '../../lib/deeplink';
 import { ariaKeys, isEditable, keyText, modKey, type ReaderCommand, shortcutKey } from '../../lib/keys';
@@ -627,13 +628,14 @@ export function ReaderView({
     if (!popoverOpen) return;
     const existing = popoverMode === 'existing';
     const onDown = (e: MouseEvent) => {
-      const t = e.target;
-      if (t instanceof Element && t.closest('.popover')) return;
-      if (!existing && t instanceof Node && hostRef.current?.contains(t)) return;
+      const t = asNode(e.target);
+      if (asElement(t)?.closest('.popover')) return;
+      if (!existing && t && hostRef.current?.contains(t)) return;
       setPopover(null);
     };
-    document.addEventListener('mousedown', onDown, true);
-    return () => document.removeEventListener('mousedown', onDown, true);
+    const doc = hostRef.current?.doc ?? activeDocument;
+    doc.addEventListener('mousedown', onDown, true);
+    return () => doc.removeEventListener('mousedown', onDown, true);
   }, [popoverOpen, popoverMode]);
 
   // The translation card closes like the popover: when the reader scrolls (its anchor moved) and on a press
@@ -644,14 +646,14 @@ export function ReaderView({
     if (!cardOpen || !host) return;
     const close = () => closeCardRef.current();
     const onDown = (e: MouseEvent) => {
-      if (e.target instanceof Element && e.target.closest('.translation-card')) return;
+      if (asElement(e.target)?.closest('.translation-card')) return;
       close();
     };
     host.addEventListener('scroll', close, { capture: true, passive: true });
-    document.addEventListener('mousedown', onDown, true);
+    host.doc.addEventListener('mousedown', onDown, true);
     return () => {
       host.removeEventListener('scroll', close, { capture: true });
-      document.removeEventListener('mousedown', onDown, true);
+      host.doc.removeEventListener('mousedown', onDown, true);
     };
   }, [cardOpen]);
 
@@ -671,9 +673,9 @@ export function ReaderView({
     // Only clear a selection made in the page. A blanket removeAllRanges would also wipe the caret of a
     // thought editor focused in the same turn: in the notebook, or in the margin, which lives inside the
     // reader host (in the page scroller's .pdf-margin layer).
-    const sel = window.getSelection();
+    const sel = (hostRef.current?.doc ?? activeDocument).getSelection();
     const node = sel?.anchorNode ?? null;
-    const el = node instanceof Element ? node : (node?.parentElement ?? null);
+    const el = asElement(node) ?? node?.parentElement ?? null;
     if (sel && el && hostRef.current?.contains(el) && !el.closest('.pdf-margin')) sel.removeAllRanges();
   };
 
@@ -1040,7 +1042,7 @@ export function ReaderView({
    * (or nobody did). Esc pressed while focus is elsewhere (the toolbar, the margin) leaves it there.
    */
   const closeCard = () => {
-    const doc = hostRef.current?.ownerDocument ?? document;
+    const doc = hostRef.current?.ownerDocument ?? activeDocument;
     const active = doc.activeElement;
     const cardHadFocus = !active || active === doc.body || !!active.closest('.translation-card');
     closeCardRef.current();
@@ -1201,7 +1203,7 @@ export function ReaderView({
   useLayoutEffect(() => {
     onPageContextMenu.current = (e) => {
       if (e.defaultPrevented || pageCount < 1) return;
-      const t = e.target instanceof Element ? e.target : null;
+      const t = asElement(e.target);
       // Text fields keep the native menu; the margin's notes are not the page.
       if (!t || isEditable(t) || t.closest('.pdf-margin')) return;
       const menuItems = pageMenuItems(t, e.clientY);
@@ -1324,8 +1326,7 @@ export function ReaderView({
     isEpub &&
     (cmd === 'nextPage' || cmd === 'prevPage') &&
     (e.key === 'PageDown' || e.key === 'PageUp') &&
-    e.target instanceof Element &&
-    e.target.closest('.pdf-scroller') !== null;
+    !!asElement(e.target)?.closest('.pdf-scroller');
   const zoomBy = (dir: 1 | -1) => {
     if (zoom) setZoom(stepZoom(zoom.percent, dir));
   };
@@ -1353,8 +1354,8 @@ export function ReaderView({
   const searchOpener = useRef<HTMLElement | null>(null);
   const openSearch = () => {
     if (!searchOpen) {
-      const from = document.activeElement;
-      searchOpener.current = from instanceof HTMLElement && from.closest('.thought-editor') ? from : null;
+      const from = asHTMLElement(activeDocument.activeElement);
+      searchOpener.current = from?.closest('.thought-editor') ? from : null;
     }
     setSearchOpen(true);
     setSearchFocus((n) => n + 1);
@@ -1364,8 +1365,8 @@ export function ReaderView({
    * Focus elsewhere (the toolbar's Search toggle) stays where it is.
    */
   const closeSearch = () => {
-    const active = document.activeElement;
-    const focusInBar = !active || active === document.body || active.closest('.search-bar') !== null;
+    const active = activeDocument.activeElement;
+    const focusInBar = !active || active === activeDocument.body || active.closest('.search-bar') !== null;
     setSearchOpen(false);
     if (!focusInBar) return;
     const opener = searchOpener.current;
@@ -1400,8 +1401,8 @@ export function ReaderView({
   useEffect(() => {
     if (lastFocus.current === focus) return;
     lastFocus.current = focus;
-    const active = document.activeElement;
-    if (!active || active === document.body) focusPage();
+    const active = activeDocument.activeElement;
+    if (!active || active === activeDocument.body) focusPage();
     // focusPage reads only refs.
   }, [focus]);
   /** Esc in focus mode, when nothing nearer used it: an open search bar closes first, then focus mode ends. */

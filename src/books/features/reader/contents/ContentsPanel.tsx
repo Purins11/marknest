@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/contents/ContentsPanel.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { placeNameFor } from '../../../model/location';
 import { countBySection, sectionPath } from '../../../lib/outline';
@@ -65,13 +65,14 @@ function useFocusHandoffOnClose(ref: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const panel = ref.current;
     return () => {
-      if (!panel || !panel.contains(document.activeElement)) return;
-      const button = document.querySelector<HTMLElement>('button[aria-label="Contents"]');
+      if (!panel || !panel.contains(panel.doc.activeElement)) return;
+      const doc = panel.doc;
+      const button = doc.querySelector<HTMLElement>('button[aria-label="Contents"]');
       if (button && !panel.contains(button)) {
         button.focus();
         return;
       }
-      const page = document.querySelector<HTMLElement>('.reader-host .pdf-scroller') ?? document.querySelector<HTMLElement>('.reader-host');
+      const page = doc.querySelector<HTMLElement>('.reader-host .pdf-scroller') ?? doc.querySelector<HTMLElement>('.reader-host');
       if (!page) return;
       if (!page.hasAttribute('tabindex')) page.tabIndex = -1;
       page.focus({ preventScroll: true });

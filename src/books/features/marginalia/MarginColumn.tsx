@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/marginalia/MarginColumn.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths; timers are the window's (window.setTimeout and the like).
+// Changed for Marknest: import paths; timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asNode, asElement } from '../../../lib/dom';
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { serializeLocation } from '../../model/location';
@@ -288,16 +289,17 @@ export function MarginColumn({
   useEffect(() => {
     if (openId === null) return;
     const onDown = (e: MouseEvent) => {
-      const t = e.target instanceof Node ? e.target : null;
+      const t = asNode(e.target);
       // The card's `[[` suggestions may float outside it (their tooltip parent is the app): a choice there
       // belongs to the card.
-      if (t instanceof Element && t.closest('.margin-card, .cm-link-suggest')) return;
+      if (asElement(t)?.closest('.margin-card, .cm-link-suggest')) return;
       if (t && tabRefs.current.get(openId)?.contains(t)) return;
       if (dotHover.current === openId) dotHover.current = null;
       setOpenId(null);
     };
-    document.addEventListener('mousedown', onDown, true);
-    return () => document.removeEventListener('mousedown', onDown, true);
+    const doc = host.doc;
+    doc.addEventListener('mousedown', onDown, true);
+    return () => doc.removeEventListener('mousedown', onDown, true);
   }, [openId]);
   /**
    * Escape in the card (not used by its name field, ⋯ menu or editor): close it and hand focus back to its
@@ -326,8 +328,8 @@ export function MarginColumn({
     window.clearTimeout(refocusTimer.current);
     refocusTimer.current = window.setTimeout(() => {
       if (tab?.isConnected) return;
-      const active = document.activeElement;
-      if (active && active !== document.body) return;
+      const active = host.doc.activeElement;
+      if (active && active !== host.doc.body) return;
       const note = Array.from(host.querySelectorAll<HTMLElement>('.margin-note')).find((el) => el.dataset.thoughtId === id);
       note?.querySelector<HTMLElement>('.margin-note-label')?.focus();
     }, 0);
@@ -340,13 +342,13 @@ export function MarginColumn({
   const [dotFocusReq, setDotFocusReq] = useState<string | null>(null);
   /** Focus is inside thought `id`'s card (or in its `[[` suggestions, which float outside it). */
   const cardHasFocus = (id: string) => {
-    const active = document.activeElement;
-    if (!(active instanceof Element) || active === document.body) return false;
+    const active = host.doc.activeElement;
+    if (!active || active === host.doc.body) return false;
     if (active.closest('.cm-link-suggest')) return true;
     return active.closest<HTMLElement>('.margin-card')?.dataset.thoughtId === id;
   };
   const keepCard = (id: string) =>
-    dotHover.current === id || cardHasFocus(id) || !!tabRefs.current.get(id)?.contains(document.activeElement);
+    dotHover.current === id || cardHasFocus(id) || !!tabRefs.current.get(id)?.contains(host.doc.activeElement);
   const keepCardRef = useRef(keepCard);
   const cardHasFocusRef = useRef(cardHasFocus);
   useLayoutEffect(() => {

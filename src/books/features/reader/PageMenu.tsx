@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/PageMenu.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asNode } from '../../../lib/dom';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { fixedOrigin, floatBounds, placeAt } from '../../lib/floating';
 import { shortcutKey } from '../../lib/keys';
@@ -52,24 +53,26 @@ export function PageMenu({ x, y, items, onClose }: Props) {
     ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
     const close = () => closeRef.current({ restoreFocus: false });
     const onDown = (e: MouseEvent) => {
-      if (e.target instanceof Node && ref.current?.contains(e.target)) return;
+      if (ref.current?.contains(asNode(e.target))) return;
       close();
     };
-    document.addEventListener('mousedown', onDown, true);
-    window.addEventListener('blur', close);
-    window.addEventListener('resize', close);
-    document.addEventListener('scroll', close, true);
+    const doc = ref.current?.doc ?? activeDocument;
+    const win = doc.defaultView ?? activeWindow;
+    doc.addEventListener('mousedown', onDown, true);
+    win.addEventListener('blur', close);
+    win.addEventListener('resize', close);
+    doc.addEventListener('scroll', close, true);
     return () => {
-      document.removeEventListener('mousedown', onDown, true);
-      window.removeEventListener('blur', close);
-      window.removeEventListener('resize', close);
-      document.removeEventListener('scroll', close, true);
+      doc.removeEventListener('mousedown', onDown, true);
+      win.removeEventListener('blur', close);
+      win.removeEventListener('resize', close);
+      doc.removeEventListener('scroll', close, true);
     };
   }, []);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const all = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
-    const at = all.indexOf(document.activeElement as HTMLElement);
+    const at = all.indexOf(activeDocument.activeElement as HTMLElement);
     const move = (i: number) => all[(i + all.length) % all.length]?.focus();
     if (e.key === 'Escape') {
       e.preventDefault();

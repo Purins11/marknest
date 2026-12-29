@@ -1,5 +1,6 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), src/features/notebook/NotebookPanel.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
+import { asNode, asElement } from '../lib/dom';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isEditable, modChord, modHint } from '../lib/keys';
 import { useUndoToast } from '../lib/useUndoToast';
@@ -59,7 +60,7 @@ export function NotebookPanel({ title, groups, placesKnown, focusId, focusSeq, f
     if (!value) return;
     const onKey = (e: KeyboardEvent) => {
       if (isEditable(e.target) || !modChord(e) || e.key.toLowerCase() !== 'z') return;
-      if (!(e.target instanceof Node) || !rootRef.current?.contains(e.target)) return;
+      if (!rootRef.current?.contains(asNode(e.target))) return;
       e.preventDefault();
       value.undo();
       dismiss();
@@ -332,7 +333,7 @@ function ThoughtEditor({
         aria-label="Edit this thought"
         onClick={(e) => {
           // A link in the thought is followed, not edited.
-          if (e.target instanceof Element && e.target.closest('a')) return;
+          if (asElement(e.target)?.closest('a')) return;
           setEditing(true);
           window.requestAnimationFrame(() => area.current?.focus());
         }}
@@ -390,9 +391,9 @@ function EntryMenu({ label, items, glyph = '⋯', buttonClass = 'mn-nb-menu-btn'
   const wrap = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!open) return;
-    const doc = wrap.current?.ownerDocument ?? document;
+    const doc = wrap.current?.ownerDocument ?? activeDocument;
     const onDown = (e: PointerEvent) => {
-      if (!(e.target instanceof Node) || !wrap.current?.contains(e.target)) setOpen(false);
+      if (!wrap.current?.contains(asNode(e.target))) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);

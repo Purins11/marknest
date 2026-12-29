@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/renderers/pdf/textOffsets.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: In a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
 /**
  * Character offsets into a pdf.js text layer.
  *
@@ -20,7 +20,7 @@ export interface TextIndex {
 }
 
 export function indexText(container: Node): TextIndex {
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+  const walker = container.doc.createTreeWalker(container, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
     acceptNode: (n) =>
       n.nodeType === Node.TEXT_NODE || n.nodeName === 'BR' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
   });
@@ -51,7 +51,7 @@ export function joinTextItems(items: ReadonlyArray<{ str: string; hasEOL?: boole
 }
 
 function offsetIn(idx: TextIndex, node: Node, offset: number): number | null {
-  const point = document.createRange();
+  const point = node.doc.createRange();
   try {
     point.setStart(node, offset);
   } catch {
@@ -78,7 +78,7 @@ export function offsetsToRange(container: Node, start: number, end: number): Ran
   const s = idx.segments.find((g) => start >= g.start && start < g.start + g.length);
   const e = idx.segments.find((g) => end > g.start && end <= g.start + g.length);
   if (!s || !e) return null;
-  const r = document.createRange();
+  const r = s.node.doc.createRange();
   if (s.br) r.setStartBefore(s.node);
   else r.setStart(s.node, start - s.start);
   if (e.br) r.setEndAfter(e.node);

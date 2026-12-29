@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/thoughtSession.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: In a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asHTMLElement } from '../../../lib/dom';
 import { createContext } from 'react';
 
 /** A new thought's editor says how to finish (Esc removes an empty one, keeps one with text). */
@@ -36,7 +37,7 @@ export const ThoughtSessionContext = createContext<ThoughtSession>({
       from.returnTo.focus({ preventScroll: true });
       return;
     }
-    const active = document.activeElement;
-    if (active instanceof HTMLElement) active.blur();
+    const active = activeDocument.activeElement;
+    asHTMLElement(active)?.blur();
   },
 });

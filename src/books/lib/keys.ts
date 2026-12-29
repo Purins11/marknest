@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/lib/keys.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: a non-ASCII key is told by \p{ASCII}, not a range of control characters; a needless escape is gone.
+// Changed for Marknest: a non-ASCII key is told by \p{ASCII}, not a range of control characters; a needless escape is gone; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+import { asElement } from '../../lib/dom';
 export type ReaderCommand =
   | 'toggleNotebook'
   | 'newThought'
@@ -26,7 +27,7 @@ export type ReaderCommand =
 
 /** Typing targets keep their own keys. */
 export const isEditable = (t: EventTarget | null): boolean =>
-  t instanceof Element && t.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null;
+  !!asElement(t)?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
 
 let macOverride: boolean | null = null;
 
@@ -74,21 +75,25 @@ export function ariaKeys(value: string, mac = isMacPlatform()): string {
 
 /** The reader's own text fields (thought editors, search and page fields): ⌘ chords still work there; bare keys never do. */
 export const inReaderField = (t: EventTarget | null): boolean =>
-  t instanceof Element && t.closest('.thought-editor, [data-reader-field]') !== null;
+  !!asElement(t)?.closest('.thought-editor, [data-reader-field]');
 
 /**
  * Page keys turn PDF pages only when nothing in particular has focus (window, document, body) or focus
  * is in the page area. In the contents list, notebook, search results or any other panel, PageUp/PageDown
  * and ⌥←/⌥→ keep their native meaning (scrolling that panel).
  */
-export const inPageArea = (t: EventTarget | null): boolean =>
-  !(t instanceof Element) ||
-  t === document.body ||
-  t === document.documentElement ||
-  // An embedding host's root (the Obsidian view) takes focus when the page itself is clicked.
-  t.hasAttribute('data-margin-root') ||
-  // The margin lives inside the reader host (in the scroller) but is a panel of its own.
-  (t.closest('.reader-host') !== null && t.closest('.pdf-margin') === null);
+export const inPageArea = (target: EventTarget | null): boolean => {
+  const t = asElement(target);
+  return (
+    !t ||
+    t === t.ownerDocument.body ||
+    t === t.ownerDocument.documentElement ||
+    // An embedding host's root (the Obsidian view) takes focus when the page itself is clicked.
+    t.hasAttribute('data-margin-root') ||
+    // The margin lives inside the reader host (in the scroller) but is a panel of its own.
+    (t.closest('.reader-host') !== null && t.closest('.pdf-margin') === null)
+  );
+};
 
 /**
  * The key a bare letter or digit shortcut reads (T, N, M, 1–5): `e.key` when it is ASCII (the layout's own
@@ -171,7 +176,7 @@ export function readerCommand(e: KeyLike): ReaderCommand | null {
   if (e.altKey && e.key === 'ArrowRight') return 'nextPage';
   if (e.altKey && e.key === 'ArrowLeft') return 'prevPage';
   // The bare arrows (fork), on the page itself: not on something there that uses them.
-  if (e.altKey || (e.target instanceof Element && e.target.closest(ARROW_OWNERS))) return null;
+  if (e.altKey || !!asElement(e.target)?.closest(ARROW_OWNERS)) return null;
   if (e.key === 'ArrowRight') return 'forward';
   if (e.key === 'ArrowLeft') return 'backward';
   if (e.key === 'ArrowDown') return 'lineDown';
