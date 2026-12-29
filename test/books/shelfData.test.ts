@@ -204,6 +204,14 @@ describe('search', () => {
   it('thought text is plain: links, emphasis and list marks dropped', () => {
     expect(plainText('# Title\n- see [[Note|that note]] and [x](http://a) **bold**')).toBe('Title see that note and x bold');
   });
+
+  it('(Marknest) only paired marks come off: a mark inside a word or on its own stays', () => {
+    expect(plainText('毎回 opt.zero_grad() を呼ぶ')).toBe('毎回 opt.zero_grad() を呼ぶ');
+    expect(plainText('snake_case and 2*3 = 6, a * b, a lone _ too')).toBe('snake_case and 2*3 = 6, a * b, a lone _ too');
+    expect(plainText('`zero_grad()` and **bold** and *em* and _em_ and __strong__ and ~~gone~~')).toBe(
+      'zero_grad() and bold and em and em and strong and gone',
+    );
+  });
 });
 
 describe('recent thoughts', () => {

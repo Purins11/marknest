@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/shelf/shelfData.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths; plainText takes off only paired marks, so `zero_grad`, `2*3` and a lone
+// `*` or `_` keep their characters.
 import { listedQuote } from '../lib/boxes';
 import { compareLocations, parseLocation, placeName, placeNameFor, spotOf } from '../model/location';
 import { bookDisplayTitle } from '../model/titles';
@@ -190,14 +191,22 @@ const pageOf = (loc: Location | null) => (loc ? (spotOf(loc)?.page ?? null) : nu
 /** What a location's place is called on the shelf: `p. 42` (pdf), `§ 7` (epub); null without a page. */
 export const placeOf = (loc: Location | null): string | null => (loc && spotOf(loc) ? placeName(loc) : null);
 
-/** A thought's Markdown as one line of plain text. */
+/**
+ * A thought's Markdown as one line of plain text. Only paired marks come off (`code`, **bold**, *em*, ~~struck~~,
+ * and _em_ / __bold__ that don't sit inside a word): `zero_grad`, `snake_case` and `2*3` keep their marks (Marknest).
+ */
 export function plainText(md: string): string {
   return md
     .replace(/!?\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
     .replace(/!?\[\[([^\]]+)\]\]/g, '$1')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+\.\s+)/gm, '')
-    .replace(/(\*\*|__|\*|_|`|~~)/g, '')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/\*\*(?=\S)([^*\n]*?\S)\*\*/g, '$1')
+    .replace(/(^|[^\p{L}\p{N}_])__(?=\S)([^_\n]*?\S)__(?![\p{L}\p{N}_])/gu, '$1$2')
+    .replace(/\*(?=\S)([^*\n]*?\S)\*/g, '$1')
+    .replace(/(^|[^\p{L}\p{N}_])_(?=\S)([^_\n]*?\S)_(?![\p{L}\p{N}_])/gu, '$1$2')
+    .replace(/~~(?=\S)([^~\n]*?\S)~~/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
 }
