@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/test/obsidian-mock.ts (MemoryAdapter).
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: only the adapter, in a file of its own.
+// Changed for Marknest: only the adapter, in a file of its own; a text write sets the file's time too, as on disk.
 
 export type Op = 'exists' | 'read' | 'readBinary' | 'write' | 'writeBinary' | 'remove' | 'rename' | 'mkdir' | 'list' | 'copy' | 'rmdir';
 interface Failure {
@@ -76,6 +76,7 @@ export class MemoryAdapter {
     this.hit('write', path);
     this.needParent(path);
     this.files.set(path, data);
+    this.mtimes.set(path, Date.now());
   }
   async writeBinary(path: string, data: ArrayBuffer): Promise<void> {
     this.hit('writeBinary', path);

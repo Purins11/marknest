@@ -94,6 +94,8 @@ export const BOOK_SETTING = {
 export const BOOK_FOLDER = {
   data: 'Marknest data',
   notes: 'Marknest',
+  /** Inside the book notes folder: the pictures of PDF boxes, one folder per note. */
+  pictures: 'Marknest images',
 } as const;
 
 /**
@@ -107,6 +109,8 @@ export const STORAGE = {
   contentsOpen: 'marknest.books.contents.open',
   contentsWidth: 'marknest.books.contents.width',
   hintDismissed: 'marknest.books.hint.firstThought.dismissed',
+  /** The box pictures this device made, in Obsidian's storage for the vault (App.saveLocalStorage). */
+  boxPictures: 'marknest.books.boxPictures',
 } as const;
 
 /** The window key that hands the book reader over to the next build when the plugin updates. */

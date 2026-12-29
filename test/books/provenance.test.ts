@@ -15,6 +15,7 @@ const OWN = new Set([
   'test/books/feature.test.ts',
   'test/books/importReadside.test.ts',
   'test/books/noteWriter.test.ts',
+  'test/books/bookNotePictures.test.ts',
   'test/books/plugin.ts',
   'test/books/provenance.test.ts',
   'test/books/readerEntry.ts',

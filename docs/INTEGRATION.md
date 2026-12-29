@@ -59,5 +59,11 @@ the decisions and the way of working; `src/names.ts` holds the names.
    and a fingerprint of what Marknest wrote, so every device tells from the note itself which book it is and
    whether it was edited: an edited note is kept in a copy before it is written again, by the device where
    the change was made (a change synced from another device waits longer, and never makes a copy). A note
-   without its book's mark is never taken over. 8b adds the boxes' pictures.
+   without its book's mark is never taken over. 8b adds the boxes' pictures: PNGs in
+   `Marknest/Marknest images/<note name>/`, found by their name, so a picture another device made (and the sync
+   brought) is used, never drawn again; a note for another device's change waits a little for that device's
+   pictures. A picture's width in the note comes from its pixels, the same on every device. Only this device's
+   own pictures are on its record (in the vault's storage on the device, never synced), and only those are
+   tidied: to the trash, once their box has been gone for 10 minutes, the file is unchanged and nothing else
+   uses it.
 9. Switch over: the test vault, then the everyday vault, with a backup first.

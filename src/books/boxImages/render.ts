@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/boxImages/render.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, the log names, and one box's drawing split out (drawBox), so the reader copies a box from the PDF it has open.
+// Changed for Marknest: import paths, the log names, one box's drawing split out (drawBox), so the reader copies a box from the PDF it has open,
+// and a picture's note width read from its pixels (pictureWidth), the same on every device.
 import type { PDFPageProxy } from 'pdfjs-dist';
 import type { PdfBox } from '../model/types';
 import type { PdfDocOptions, PdfjsLib } from '../renderers/pdf/pdfjsProvider';
@@ -36,6 +37,21 @@ export function cropSize(natural: { width: number; height: number }, box: PdfBox
 
 /** The note's display width for a box `natural` points wide. */
 export const noteWidth = (natural: { width: number }, box: PdfBox): number => Math.max(1, Math.round(box.w * natural.width * BOX_NOTE_PX_PER_PT));
+
+/**
+ * The note's display width of a picture, from the PNG's own pixel width (its header), or null for bytes that are not
+ * a PNG. A picture drawn at BOX_IMAGE_SCALE gives noteWidth to within a pixel; one capped at BOX_IMAGE_MAX_SIDE gives
+ * less, still wider than any note. Every device reads the same file, so every device writes the same width.
+ */
+export function pictureWidth(png: ArrayBuffer): number | null {
+  const b = new Uint8Array(png);
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (b.length < 24 || signature.some((v, i) => b[i] !== v)) return null;
+  // The first chunk is IHDR: its width is the 4 bytes after the chunk's length and type.
+  if (String.fromCharCode(b[12], b[13], b[14], b[15]) !== 'IHDR') return null;
+  const pixels = new DataView(png).getUint32(16);
+  return pixels > 0 ? Math.max(1, Math.round((pixels / BOX_IMAGE_SCALE) * BOX_NOTE_PX_PER_PT)) : null;
+}
 
 const toBlob = (canvas: HTMLCanvasElement) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, BOX_IMAGE_TYPE));
 

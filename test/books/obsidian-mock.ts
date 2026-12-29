@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/test/obsidian-mock.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: its MemoryAdapter is the one in memoryAdapter.ts; the types the reader’s view and plugin part name (Marknest type-checks its tests against this file).
+// Changed for Marknest: its MemoryAdapter is the one in memoryAdapter.ts; the types the reader’s view and plugin part name (Marknest type-checks its tests against this file);
+// App's storage for the vault on this device (loadLocalStorage), one per App, as one per device.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * A small runtime stand-in for the `obsidian` module (the npm package is types only). It covers what
@@ -676,6 +677,16 @@ export class App {
     this.workspace = new Workspace(this);
     this.fileManager = new FileManager(this.vault);
     this.metadataCache = new MetadataCache(this.vault);
+  }
+  /** Like Obsidian's: this vault's storage on this device, kept as JSON; one per App (a device in the tests). */
+  private readonly localStore = new Map<string, string>();
+  loadLocalStorage(key: string): any | null {
+    const raw = this.localStore.get(key);
+    return raw === undefined ? null : JSON.parse(raw);
+  }
+  saveLocalStorage(key: string, data: unknown | null): void {
+    if (data === null || data === undefined) this.localStore.delete(key);
+    else this.localStore.set(key, JSON.stringify(data));
   }
 }
 

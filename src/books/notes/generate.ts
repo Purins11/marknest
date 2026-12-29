@@ -2,7 +2,7 @@
 // at commit 51f9634: obsidian/src/mirror/generate.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths; Marknest's note form (marknest-book and marknest-progress, cssclasses: [marknest], no
-// tag, [!mn-note] and [!mn-thought] callouts, obsidian://marknest links) and its notice.
+// tag, [!mn-note] and [!mn-thought] callouts, obsidian://marknest links) and its notice; a picture without a width (not a PNG).
 import { buildNotebook, type NotebookEntry } from '../features/notebook/notebookModel';
 import { isImageBox } from '../lib/boxes';
 import { isTranslation } from '../lib/labels';
@@ -23,17 +23,18 @@ export interface NoteInput {
   thoughts: Thought[];
   /** The book's outline, for the section headings; [] when it has none. */
   outline: readonly OutlineEntry[];
-  /** The pictures of the book's image boxes (fork), by box id: vault path and the width the note shows. */
-  boxImages?: ReadonlyMap<string, { path: string; width: number }>;
+  /** The pictures of the book's image boxes (fork), by box id: vault path and the width the note shows (null: its own). */
+  boxImages?: ReadonlyMap<string, { path: string; width: number | null }>;
 }
 
 /**
  * `![[path|width]]`; a path a wikilink can't hold (`|`, `#`, `^`, `[`, `]`) is a Markdown image instead,
- * its path in angle brackets.
+ * its path in angle brackets. Without a width (a file that is not a PNG), the picture's own.
  */
-export function imageEmbed(path: string, width: number): string {
-  if (/[|#^[\]]/.test(path)) return `![Box|${width}](<${path.replace(/[<>]/g, encodeURIComponent)}>)`;
-  return `![[${path}|${width}]]`;
+export function imageEmbed(path: string, width: number | null): string {
+  const size = width === null ? '' : `|${width}`;
+  if (/[|#^[\]]/.test(path)) return `![Box${size}](<${path.replace(/[<>]/g, encodeURIComponent)}>)`;
+  return `![[${path}${size}]]`;
 }
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();

@@ -6,8 +6,8 @@
 // plugin that works only while the books are on, on the book feature's store (feature.ts); pdf.js loads with
 // the first PDF; PDFs are claimed only once every plugin has loaded, and never from another plugin; .epub the
 // same way, while the books are on (Obsidian has no EPUB viewer); translation through the plugin's translate host
-// (Google, as for notes: no downloads); the book notes through notes/bookNotes.ts; no shelf, covers or box pictures
-// in notes yet, but a box's picture can be copied; Marknest in what the user reads.
+// (Google, as for notes: no downloads); the book notes through notes/bookNotes.ts, with the pictures of PDF boxes,
+// which the reader's list shows too; no shelf or covers yet; a box's picture can be copied; Marknest in what the user reads.
 import {
   FileView,
   loadPdfJs,
@@ -33,6 +33,7 @@ import { registerViewCommands } from './commands';
 import { confirmModal } from './confirmModal';
 import type { BookFeature, StoreWatcher } from './feature';
 import * as bodySaves from './features/notebook/bodySaves';
+import type { BoxHost } from './features/reader/ReaderView';
 import { flushAll, flushAllBounded } from './features/notebook/editorRegistry';
 import { setBackend } from './lib/backend';
 import type { ReaderCommand } from './lib/keys';
@@ -156,6 +157,15 @@ export class BookReader implements StoreWatcher {
   backlinks: BacklinkIndex | null = null;
   /** The book notes (spec §6), when the plugin has them. */
   readonly notes: BookNotes | null;
+  /**
+   * PDF boxes in notes: a new box goes in as a picture (no setting for it yet), and the reader's list shows the
+   * pictures the book notes made of them (any device's).
+   */
+  private readonly boxHost: BoxHost = {
+    defaultAs: () => 'image',
+    image: (a) => this.notes?.pictures.image(a) ?? null,
+    onImagesChange: (cb) => this.notes?.pictures.onChange(cb) ?? (() => {}),
+  };
 
   readonly host: MarginHost = {
     copyBoxOnDraw: () => this.settings.copyBoxOnDraw(),
@@ -198,6 +208,7 @@ export class BookReader implements StoreWatcher {
       await this.notes?.viewClosed(bookId);
     },
     notebookNote: async (file) => (this.notes ? this.notes.noteFor(file.path) : { path: null, enabled: false }),
+    boxes: () => this.boxHost,
     // The reader says "Link copied" itself; a failure is rethrown, so its problem banner is the one message.
     copyLink: async (file, location, quote) => {
       try {
