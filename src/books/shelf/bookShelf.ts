@@ -1,10 +1,13 @@
 // The shelf and the book covers, as a part of Marknest's plugin that works only while the books are on: the shelf
 // view (shelf/ShelfView.tsx) and the ways into it (the ribbon button and "Open shelf"), the covers' manager
 // (covers/covers.ts) on the book feature's store, the chosen covers kept for every device (covers/coverRecords.ts),
-// and the vault events that change a cover. The host the view gets, the shelf's opening and the cover setup follow
-// the Readside fork's obsidian/src/main.ts at commit 51f9634 (shelfHost, openShelf, the CoverManager it builds).
+// the notes hub's Inbox marks kept for every device (shelf/inboxMarks.ts), and the vault events that change a cover
+// or bring marks. The host the view gets, the shelf's opening and the cover setup follow
+// the Readside fork's obsidian/src/main.ts at commit 51f9634 (shelfHost with its hub writes and link suggestions,
+// openShelf, the CoverManager it builds).
 // Readside: https://github.com/bilskyi/obsidian-readside. Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// The records of the chosen covers, and how they reach each device's index, are Marknest's own.
+// The records of the chosen covers, and how they reach each device's index, and the Inbox marks' files are
+// Marknest's own.
 import { Notice, type Plugin, type TAbstractFile, type TFile } from 'obsidian';
 import { COMMAND } from '../../names';
 import { ensureFolders } from '../boxImages/boxImages';
@@ -14,11 +17,14 @@ import { CoverManager, type CoverView } from '../covers/covers';
 import { epubCoverWebp } from '../covers/epubCover';
 import { COVER_QUALITY, COVER_WIDTH, renderFirstPage } from '../covers/thumbnail';
 import type { BookFeature, StoreWatcher } from '../feature';
+import { backend } from '../lib/backend';
+import { suggestNotes, suggestTags } from '../linkSuggest';
 import { isBook, PdfPicker, recentFirst } from '../open';
 import { BOOKS_OFF, type BookReader } from '../reader';
 import { pdfjs, pdfjsDocOptions } from '../renderers/pdf/pdfjsProvider';
 import type { BookStore } from '../store/bookStore';
 import { COVER_EXTENSIONS } from '../store/types';
+import { InboxMarks } from './inboxMarks';
 import { SHELF_VIEW_TYPE, ShelfView, type ShelfHost } from './ShelfView';
 
 /** The ribbon button's and the command's name. */
@@ -32,6 +38,7 @@ export class BookShelf implements StoreWatcher {
   private store: BookStore | null = null;
   private covers: CoverManager | null = null;
   private records: CoverRecords | null = null;
+  private marks: InboxMarks | null = null;
   private stopIndex: (() => void) | null = null;
   private ribbon: HTMLElement | null = null;
   /** The plugin unloads: Obsidian keeps the shelf's tabs for the next instance. */
@@ -151,12 +158,15 @@ export class BookShelf implements StoreWatcher {
       delayMs: this.coverDelayMs,
     });
     this.covers = covers;
+    const marks = new InboxMarks(this.app.vault.adapter, () => store.booksDir);
+    this.marks = marks;
     this.showRibbon();
     void this.books.loaded().then(async (s) => {
       if (s !== store || this.covers !== covers) return;
       // A book this device sees for the first time (opened, or another device's) takes its saved choice.
       this.stopIndex = store.onIndexChange(() => void this.lookAtRecords());
       await this.lookAtRecords();
+      await marks.load().catch((e) => console.warn('marknest: could not read the Inbox marks', e));
       // Thumbnails of books the index no longer has, and writes cut short, go.
       await covers.sweep().catch((e) => console.warn('marknest: could not tidy the covers folder', e));
     });
@@ -175,6 +185,7 @@ export class BookShelf implements StoreWatcher {
     this.covers?.dispose();
     this.covers = null;
     this.records = null;
+    this.marks = null;
     this.store = null;
     this.showRibbon();
   }
@@ -200,8 +211,15 @@ export class BookShelf implements StoreWatcher {
 
   /** A vault file was created, changed or deleted: a saved choice is read again; an image may be a cover. */
   private vaultFile(path: string): void {
-    const { covers, records } = this;
+    const { covers, records, marks } = this;
     if (!covers || !records) return;
+    const marked = marks?.idOf(path) ?? null;
+    if (marked !== null) {
+      this.soon(path, () => {
+        if (this.marks === marks && marks) void marks.arrived(marked);
+      });
+      return;
+    }
     const bookId = records.idOf(path);
     if (bookId !== null) {
       this.readRecordSoon(path, bookId);
@@ -210,22 +228,29 @@ export class BookShelf implements StoreWatcher {
     if (COVER_IMAGE.test(path)) covers.imagesChanged();
   }
 
-  private readRecordSoon(path: string, bookId: string): void {
+  /** `run` once `path`'s vault events have stopped for delayMs. */
+  private soon(path: string, run: () => void): void {
     const prev = this.timers.get(path);
     if (prev !== undefined) clearTimeout(prev);
-    const covers = this.covers;
     this.timers.set(
       path,
       setTimeout(() => {
         this.timers.delete(path);
-        const records = this.records;
-        if (!records || this.covers !== covers || !covers) return;
-        void records
-          .read(bookId)
-          .then((cover) => (cover !== undefined && this.covers === covers ? covers.adopt(bookId, cover) : undefined))
-          .catch((e) => console.warn(`marknest: could not read the cover chosen for ${bookId}`, e));
+        run();
       }, this.delayMs),
     );
+  }
+
+  private readRecordSoon(path: string, bookId: string): void {
+    const covers = this.covers;
+    this.soon(path, () => {
+      const records = this.records;
+      if (!records || this.covers !== covers || !covers) return;
+      void records
+        .read(bookId)
+        .then((cover) => (cover !== undefined && this.covers === covers ? covers.adopt(bookId, cover) : undefined))
+        .catch((e) => console.warn(`marknest: could not read the cover chosen for ${bookId}`, e));
+    });
   }
 
   /** A vault file or folder moved: a cover chosen from an image there follows it; the cards look again. */
@@ -271,6 +296,34 @@ export class BookShelf implements StoreWatcher {
         if (!covers) return;
         showCoverMenu(this.app, covers, this.store?.entryOf(bookId)?.cover ?? null, { bookId, title }, at, opener);
       },
+      // The notes hub writes through the reader's backend; a reader open on that book shows the change.
+      hub: {
+        writes: {
+          saveThought: async (bookId, id, body) => {
+            if (!this.store) throw new Error(BOOKS_OFF);
+            await backend().updateThought(id, { body });
+            this.reader.editedElsewhere(bookId);
+          },
+          createThought: async (bookId, anchorId, body) => {
+            if (!this.store) throw new Error(BOOKS_OFF);
+            const t = await backend().createThought({ bookId, anchorId, body });
+            this.reader.editedElsewhere(bookId);
+            return t.id;
+          },
+          markDone: (bookId, id, done) => {
+            const marks = this.marks;
+            if (!marks) return;
+            void marks.mark(bookId, id, done).catch((e) => {
+              console.warn('marknest: could not save the Inbox', e);
+              new Notice(`Marknest couldn’t save the Inbox: ${e instanceof Error ? e.message : String(e)}`);
+            });
+          },
+        },
+        inboxDone: () => this.marks?.doneIds() ?? [],
+        onInboxChange: (listener) => this.marks?.onChange(listener) ?? (() => {}),
+      },
+      linkSuggest: (query, session, kind) =>
+        kind === 'tag' ? suggestTags(this.app, query, undefined, session) : suggestNotes(this.app, query, undefined, session),
     },
     ready: async () => {
       if (!(await this.books.loaded())) throw new Error(BOOKS_OFF);

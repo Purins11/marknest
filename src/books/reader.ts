@@ -582,8 +582,8 @@ export class BookReader implements StoreWatcher {
     return this.app.vault.readBinary(file);
   }
 
-  /** Another device's changes to a book: a reader open on it shows them. */
-  private editedElsewhere(bookId: string): void {
+  /** Changes to a book made elsewhere (another device, the shelf's notes hub): a reader open on it shows them. */
+  editedElsewhere(bookId: string): void {
     for (const v of this.readerViews()) if (v.bookId === bookId) v.externalEdit();
   }
 

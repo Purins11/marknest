@@ -1,8 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/shelf/ShelfView.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: Marknest's view type, title, icon and scope class; the shelf opens no notes hub (the view
-// name is not kept).
+// Changed for Marknest: Marknest's view type, title, icon and scope class.
 import { CSS, VIEW } from '../../names';
 import { ItemView, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { StrictMode } from 'react';

@@ -1,8 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/shelf/Shelf.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: Marknest's name in the title and messages, the log name; without the Highlights & thoughts
-// view and its notes hub (ShelfHub, not taken yet), so without their tabs, "See all" and the view kept for Back.
+// Changed for Marknest: Marknest's name in the title and messages, the log name; an Inbox entry is marked done with
+// its book, and the Inbox follows marks made on another device (onInboxChange).
 import { Keymap, type PaneType } from 'obsidian';
 import { Component, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { debounce } from '../lib/debounce';
@@ -24,6 +24,9 @@ import {
   searchBooks,
   searchOrder,
   shelfBooks,
+  shelfNotes,
+  ALL_NOTES,
+  type NoteFilter,
   summaryLine,
   whereLabel,
   type BookSource,
@@ -33,6 +36,9 @@ import {
   type SearchGroup,
   type ShelfBook,
 } from './shelfData';
+import { ShelfHub, type HubWrites } from './ShelfHub';
+import type { HubSection } from './hubData';
+import type { LinkSuggestSource } from '../features/notebook/linkSuggest';
 import './shelf.css';
 
 /** What the shelf reads from the plugin. */
@@ -50,6 +56,10 @@ export interface ShelfSource extends BookSource {
   requestCover?(bookId: string): void;
   /** Opens the card's cover menu, at the pointer (right-click) or at a point (under the "⋯" button). */
   coverMenu?(bookId: string, title: string, at: globalThis.MouseEvent | { x: number; y: number }, opener?: HTMLElement): void;
+  /** The notes hub's writes (absent: it only reads), and the Inbox entries marked done so far. */
+  hub?: { writes: HubWrites; inboxDone(): string[]; onInboxChange?(listener: () => void): () => void };
+  /** `[[` and `#` suggestions for the hub's thought editors. */
+  linkSuggest?: LinkSuggestSource;
 }
 
 /** Whether the shelf is on screen: a hidden shelf postpones its refreshes until it is shown. */
@@ -63,7 +73,11 @@ export interface ShelfVisibility {
 export interface ShelfState {
   query: string;
   scroll: number;
+  /** The books, or every highlight and thought (absent: the books). */
+  view?: ShelfViewName;
 }
+
+export type ShelfViewName = 'books' | 'notes';
 
 /** Where a book opens: false replaces the shelf in its tab; a pane type (⌘/Ctrl- or middle-click) opens a new one. */
 export type OpenIn = PaneType | false;
@@ -236,6 +250,73 @@ export function Shelf({ source, ready, onOpen, onPick, visibility = ALWAYS_VISIB
   }, [debounced, books, source, version]);
   const searching = query.trim() !== '';
 
+  // ---- highlights & thoughts: every book with any is read, a chunk at a time, while that view shows ----
+  const [view, setView] = useState<ShelfViewName>(initialState?.view ?? 'books');
+  const [noteFilter, setNoteFilter] = useState<NoteFilter>(ALL_NOTES);
+  /** Bumped as chunks of books are read; `done` once every one has been. */
+  const [notesRead, setNotesRead] = useState<{ tick: number; done: boolean } | null>(null);
+  const showNotes = view === 'notes' && !searching;
+  useEffect(() => {
+    if (!showNotes) return;
+    let current = true;
+    const stop = () => !current || !alive.current;
+    const store = loaded.current;
+    const order = searchOrder(books);
+    // A list already showing stays while its books are read again (a save in the hub re-reads its book).
+    setNotesRead((r) => (r ? { ...r, done: false } : null));
+    void (async () => {
+      if (order.length === 0) return setNotesRead({ tick: 0, done: true });
+      for (let i = 0; i < order.length; i += SEARCH_CHUNK) {
+        await loadBooks(source, order.slice(i, i + SEARCH_CHUNK), store, stop);
+        if (stop()) return;
+        setNotesRead({ tick: i, done: i + SEARCH_CHUNK >= order.length });
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, [showNotes, books, source, version]);
+  const notes = useMemo(
+    () => (notesRead === null ? null : shelfNotes(books, loaded.current, { ...noteFilter, bookId: null })),
+    // `notesRead` stands for what has been read into loaded.current.
+    [notesRead, books, noteFilter],
+  );
+  const everything = useMemo(
+    () => (notesRead === null ? null : shelfNotes(books, loaded.current, ALL_NOTES)),
+    [notesRead, books],
+  );
+  const [hubSection, setHubSection] = useState<HubSection>({ kind: 'all' });
+  const [hubSelected, setHubSelected] = useState<string | null>(null);
+  const [inboxDone, setInboxDone] = useState<ReadonlySet<string>>(() => new Set(source.hub?.inboxDone() ?? []));
+  // Marks that arrive (another device's, or read once the books have loaded) show at once.
+  useEffect(() => {
+    const hub = source.hub;
+    if (!hub?.onInboxChange) return;
+    return hub.onInboxChange(() => setInboxDone(new Set(hub.inboxDone())));
+  }, [source]);
+  const hubWrites = useMemo<HubWrites | null>(() => {
+    const w = source.hub?.writes;
+    if (!w) return null;
+    return {
+      saveThought: (bookId, id, body) => w.saveThought(bookId, id, body),
+      createThought: (bookId, anchorId, body) => w.createThought(bookId, anchorId, body),
+      markDone: (bookId, id, done) => {
+        w.markDone(bookId, id, done);
+        setInboxDone((s) => {
+          const next = new Set(s);
+          if (done) next.add(id);
+          else next.delete(id);
+          return next;
+        });
+      },
+    };
+  }, [source]);
+  const seeAllThoughts = () => {
+    setNoteFilter({ ...ALL_NOTES, kind: 'thoughts' });
+    setHubSection({ kind: 'all' });
+    setView('notes');
+  };
+
   // ---- what Back restores ----
   const scroller = useRef<HTMLDivElement | null>(null);
   const scrollTop = useRef(initialState?.scroll ?? 0);
@@ -244,8 +325,8 @@ export function Shelf({ source, ready, onOpen, onPick, visibility = ALWAYS_VISIB
   const onStateRef = useRef(onStateChange);
   onStateRef.current = onStateChange;
   useEffect(() => {
-    onStateRef.current?.({ query, scroll: scrollTop.current });
-  }, [query]);
+    onStateRef.current?.({ query, scroll: scrollTop.current, view });
+  }, [query, view]);
 
   // ---- recent thoughts and a highlight from a while ago: after the first paint, in the background ----
   const [recent, setRecent] = useState<Loadable<RecentThought[]>>(null);
@@ -337,7 +418,7 @@ export function Shelf({ source, ready, onOpen, onPick, visibility = ALWAYS_VISIB
       ref={scroller}
       onScroll={(e) => {
         scrollTop.current = e.currentTarget.scrollTop;
-        onStateRef.current?.({ query, scroll: scrollTop.current });
+        onStateRef.current?.({ query, scroll: scrollTop.current, view });
       }}
     >
       <header className="shelf-header">
@@ -377,12 +458,43 @@ export function Shelf({ source, ready, onOpen, onPick, visibility = ALWAYS_VISIB
         </div>
       </header>
 
+      {!searching && (
+        <div className="shelf-tabs" role="group" aria-label="Show">
+          <button type="button" className="shelf-tab" aria-pressed={view === 'books'} onClick={() => setView('books')}>
+            Books <span className="shelf-tab-count">{books.length}</span>
+          </button>
+          <button type="button" className="shelf-tab" aria-pressed={view === 'notes'} onClick={() => setView('notes')}>
+            Highlights &amp; thoughts
+          </button>
+        </div>
+      )}
       {/* Always there, so screen readers hear each change of it (a region that appears with its text may be missed). */}
       <p className={searching ? 'shelf-quiet shelf-status' : 'shelf-visually-hidden'} role="status">
         {status}
       </p>
       {searching ? (
         <SearchResults results={resultsFor?.groups ?? null} onOpen={onOpen} />
+      ) : showNotes ? (
+        <ShelfHub
+          everything={everything}
+          filtered={notes}
+          done={notesRead?.done ?? false}
+          books={books}
+          filter={noteFilter}
+          onFilter={setNoteFilter}
+          section={hubSection}
+          onSection={(s) => {
+            setHubSection(s);
+            setHubSelected(null);
+          }}
+          selectedId={hubSelected}
+          onSelect={setHubSelected}
+          inboxDone={inboxDone}
+          writes={hubWrites}
+          linkSuggest={source.linkSuggest}
+          open={(book, location) => opener((openIn) => onOpen(book.path, location, openIn))}
+          now={now}
+        />
       ) : (
         <>
           <section className="shelf-books" aria-labelledby={`${searchId}-books`}>
@@ -403,6 +515,11 @@ export function Shelf({ source, ready, onOpen, onPick, visibility = ALWAYS_VISIB
                 <h2 id={`${searchId}-recent`} className="shelf-panel-title">
                   Recent thoughts
                 </h2>
+                {recent !== null && recent.length > 0 && (
+                  <button type="button" className="shelf-link" onClick={seeAllThoughts}>
+                    See all
+                  </button>
+                )}
               </div>
               {recent === null ? (
                 <p className="shelf-quiet">Loading…</p>

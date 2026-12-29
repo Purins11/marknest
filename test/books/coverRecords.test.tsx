@@ -198,11 +198,12 @@ describe('the shelf in the plugin', () => {
     expect(plugin!.ribbonIcons.find((r) => r.title === 'Open Marknest shelf')!.el.style.display).toBe('none');
   });
 
-  it('moving the data folder copies the chosen covers and pasted pictures beside the books', async () => {
-    const p = await setup({ 'Books/a.pdf': alpha }, { [`${COVERS}/a.json`]: record('a', { kind: 'tile' }), [`${COVERS}/a-custom.png`]: 'png' });
+  it('moving the data folder copies the chosen covers, pasted pictures and Inbox marks beside the books', async () => {
+    const p = await setup({ 'Books/a.pdf': alpha }, { [`${COVERS}/a.json`]: record('a', { kind: 'tile' }), [`${COVERS}/a-custom.png`]: 'png', 'Marknest data/hub/a.json': 'marks' });
     await p.books.moveTo('Marknest data', 'Elsewhere/data');
     expect(app.vault.adapter.files.get('Elsewhere/data/covers/a.json')).toBe(record('a', { kind: 'tile' }));
     expect(app.vault.adapter.files.get('Elsewhere/data/covers/a-custom.png')).toBe('png');
+    expect(app.vault.adapter.files.get('Elsewhere/data/hub/a.json')).toBe('marks');
     // The folder they came from is left as it was.
     expect(app.vault.adapter.files.has(`${COVERS}/a.json`)).toBe(true);
     await p.covers.choose('a', { kind: 'page' });

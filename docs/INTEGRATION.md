@@ -74,5 +74,8 @@ the decisions and the way of working; `src/names.ts` holds the names.
    has it, one small record a book in the book data folder's `covers/`, beside the pasted pictures, and each
    device's index takes it from there. A deleted image changes no choice (on another device the deletion may be
    only Obsidian Sync on its way): the card shows the automatic cover while the image isn't there. 9b: the
-   Highlights & thoughts view and its notes hub.
+   Highlights & thoughts view and its notes hub (Inbox, today's highlights to read again, topics, a book's
+   entries, what relates to one, thoughts written there into the book). An Inbox mark ("Done, nothing to add")
+   is kept for every device, a file a book in the book data folder's `hub/`; each mark keeps when it was made,
+   so two devices' files merge by taking the newer mark of each highlight. Readside's marks are not imported.
 10. Switch over: the test vault, then the everyday vault, with a backup first.

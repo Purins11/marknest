@@ -2,8 +2,10 @@
 // at commit 51f9634: obsidian/test/shelf.test.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, Marknest’s test plugin (plugin.ts) and its data folder, Marknest’s names in
-// the shelf; without the tests of the Highlights & thoughts view and its notes hub (not taken yet).
+// the shelf; an Inbox mark is saved to the data folder’s hub/<book id>.json, not to the settings, and marks from
+// another device are taken (Marknest’s own test, after the Inbox’s).
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { EditorView } from '@codemirror/view';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../src/books/renderers/pdf/PdfRenderer', async () => ({ PdfRenderer: (await import('./fakeRenderer')).FakePdfRenderer }));
@@ -45,13 +47,17 @@ const summary = (over: Partial<BookSummary>): BookSummary => ({
  * A vault with Marknest's files already written: `books` go to the data folder's books/<id>.json, `index` to index.json.
  * Every PDF named in the index exists in the vault unless its entry is missing.
  */
-async function setup(store: { books?: BookFile[]; index?: IndexFile['entries']; indexText?: string } = {}) {
+async function setup(store: { books?: BookFile[]; index?: IndexFile['entries']; indexText?: string; files?: Record<string, string> } = {}) {
   app = makeApp();
   const a = app.vault.adapter;
   for (const f of [BOOKS, `${ROOT}/backups`]) a.folders.add(f);
   for (const b of store.books ?? []) a.files.set(`${BOOKS}/${b.book.id}.json`, JSON.stringify(b));
   if (store.index) a.files.set(`${ROOT}/index.json`, store.indexText ?? JSON.stringify({ version: 1, entries: store.index }));
   for (const [path, e] of Object.entries(store.index ?? {})) if (!e.missing) app.vault.addBinary(path, pdfBytes(path));
+  for (const [path, text] of Object.entries(store.files ?? {})) {
+    a.folders.add(path.slice(0, path.lastIndexOf('/')));
+    a.files.set(path, text);
+  }
   plugin = new MarginPlugin(app, manifest);
   plugin.savedData = {};
   await plugin.onload();
@@ -263,7 +269,7 @@ describe('recent thoughts and a highlight from a while ago', () => {
   });
 });
 
-describe('a recent thought on the shelf', () => {
+describe('the notes hub on the shelf', () => {
   const T0 = '2026-01-01T10:00:00.000Z';
   const T = '2026-03-01T10:00:00.000Z';
   const later = '2026-03-02T10:00:00.000Z';
@@ -281,13 +287,121 @@ describe('a recent thought on the shelf', () => {
   ];
   const index = { 'Books/A.pdf': { bookId: 'b1', fingerprint: '1:a', missing: false, summary: summary({ title: 'Book A', annotationCount: 3, thoughtCount: 1, updatedAt: later }) } };
 
-  it('shows the highlight it is on; the shelf has no Highlights & thoughts view or See all yet', async () => {
+  async function openHub() {
+    const p = await setup({ books, index });
+    await p.openShelf();
+    fireEvent.click(await screen.findByRole('button', { name: 'Highlights & thoughts' }));
+    const hub = await screen.findByRole('region', { name: 'Highlights and thoughts' });
+    await within(hub).findByText('Simplify, simplify');
+    const items = () => [...hub.querySelectorAll('.hub-items > li')].map((li) => li.textContent ?? '');
+    const nav = within(hub).getByRole('navigation', { name: 'Sections' });
+    return { p, hub, items, nav };
+  }
+
+  it('Everything lists each highlight with its note or thought, filters them, and opens an entry beside the list', async () => {
+    const { p, hub, items } = await openHub();
+    const open = vi.spyOn(p.reader, 'openInMarknest').mockResolvedValue();
+    // Newest first: the highlight with the newer thought leads, the thought shown under it.
+    expect(items()[0]).toContain('Simplify, simplify');
+    expect(items()[0]).toContain('Still true');
+    expect(items()).toHaveLength(3);
+    fireEvent.click(within(hub).getByRole('button', { name: 'Notes' }));
+    expect(items()).toHaveLength(1);
+    fireEvent.click(within(hub).getByRole('button', { name: 'All' }));
+    fireEvent.click(within(hub).getByRole('button', { name: 'Show pink' }));
+    expect(items()).toHaveLength(1);
+
+    fireEvent.click(within(hub).getByText('Simplify, simplify'));
+    const entry = await within(hub).findByRole('article');
+    expect(entry.querySelector('.hub-quote')?.textContent).toBe('Simplify, simplify');
+    // Its thought is editable here.
+    await waitFor(() => expect(entry.querySelector('.cm-content')?.textContent).toBe('Still true. [[Simplicity]]'));
+    fireEvent.click(within(entry).getByRole('button', { name: 'Open in book' }));
+    expect(open).toHaveBeenLastCalledWith(app.vault.getFileByPath('Books/A.pdf'), parseLocation(pdfLoc(7)), false);
+  });
+
+  it('Inbox holds highlights with nothing written; Done takes one out and is remembered', async () => {
+    const { hub, items, nav } = await openHub();
+    fireEvent.click(within(nav).getByRole('button', { name: /^Inbox/ }));
+    expect(items()).toHaveLength(1);
+    expect(items()[0]).toContain('A life of simplicity');
+    fireEvent.click(within(hub).getByText('A life of simplicity and of leisure'));
+    fireEvent.click(await within(hub).findByRole('button', { name: 'Done, nothing to add' }));
+    await waitFor(() => expect(items()).toHaveLength(0));
+    // Saved for every device, in the data folder.
+    await waitFor(() =>
+      expect(JSON.parse(app.vault.adapter.files.get('Marknest data/hub/b1.json') as string).marks).toEqual({ h3: { done: true, at: expect.any(String) } }),
+    );
+  });
+
+  // Marknest's own: the marks are kept for every device.
+  it('a mark from another device takes the entry out of the open Inbox; an older one does not undo a newer mark', async () => {
+    const { hub, items, nav } = await openHub();
+    fireEvent.click(within(nav).getByRole('button', { name: /^Inbox/ }));
+    expect(items()).toHaveLength(1);
+    const file = (done: boolean, at: string) => JSON.stringify({ version: 1, bookId: 'b1', marks: { h3: { done, at } } });
+    await app.vault.createFolder('Marknest data/hub');
+    await app.vault.create('Marknest data/hub/b1.json', file(true, '2026-03-05T10:00:00.000Z'));
+    await waitFor(() => expect(items()).toHaveLength(0));
+    // An older "not done" arriving later changes nothing.
+    await app.vault.modify(app.vault.getFileByPath('Marknest data/hub/b1.json')!, file(false, '2026-03-04T10:00:00.000Z'));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(items()).toHaveLength(0);
+    expect(within(hub).queryByText('A life of simplicity and of leisure')).toBeNull();
+  });
+
+  it('marks saved before are read as the books load', async () => {
+    const p = await setup({ books, index, files: { 'Marknest data/hub/b1.json': JSON.stringify({ version: 1, bookId: 'b1', marks: { h3: { done: true, at: T } } }) } });
+    await p.openShelf();
+    fireEvent.click(await screen.findByRole('button', { name: 'Highlights & thoughts' }));
+    const hub = await screen.findByRole('region', { name: 'Highlights and thoughts' });
+    await within(hub).findByText('Simplify, simplify');
+    const nav = within(hub).getByRole('navigation', { name: 'Sections' });
+    fireEvent.click(within(nav).getByRole('button', { name: /^Inbox/ }));
+    expect(hub.querySelectorAll('.hub-items > li')).toHaveLength(0);
+    expect(within(hub).queryByText('A life of simplicity and of leisure')).toBeNull();
+  });
+
+  it('topics come from [[links]]; a highlight naming a topic gets a one-click link, written as a thought', async () => {
+    const { hub, items, nav } = await openHub();
+    fireEvent.click(within(nav).getByRole('button', { name: /^\[\[Simplicity\]\]/ }));
+    expect(items()).toHaveLength(1);
+    expect(items()[0]).toContain('Simplify, simplify');
+
+    fireEvent.click(within(nav).getByRole('button', { name: /^Everything/ }));
+    fireEvent.click(within(hub).getByText('A life of simplicity and of leisure'));
+    const entry = await within(hub).findByRole('article');
+    fireEvent.click(within(entry).getByRole('button', { name: 'Add [[Simplicity]]' }));
+    await waitFor(async () => {
+      const ts = await backend().listThoughts('b1');
+      expect(ts.find((t) => t.anchorId === 'h3')?.body).toBe('[[Simplicity]]');
+    });
+  });
+
+  it('a thought written in the hub is saved to the book once it has text, and shows as that entry’s thought', async () => {
+    const { hub } = await openHub();
+    fireEvent.click(within(hub).getByText('A life of simplicity and of leisure'));
+    const entry = await within(hub).findByRole('article');
+    fireEvent.click(within(entry).getByRole('button', { name: 'Write a thought' }));
+    await waitFor(() => expect(entry.querySelector('.cm-content')).toBeTruthy());
+    const view = EditorView.findFromDOM(entry.querySelector('.cm-editor') as HTMLElement)!;
+    const bodies = async () => (await backend().listThoughts('b1')).filter((t) => t.anchorId === 'h3').map((t) => t.body);
+    act(() => view.dispatch({ changes: { from: 0, insert: 'Leisure first' } }));
+    await waitFor(async () => expect(await bodies()).toEqual(['Leisure first']), { timeout: 2000 });
+    act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: ', then work' } }));
+    await waitFor(async () => expect(await bodies()).toEqual(['Leisure first, then work']), { timeout: 2000 });
+  });
+
+  it('a recent thought shows its highlight, and See all opens the hub at the thoughts', async () => {
     const p = await setup({ books, index });
     await p.openShelf();
     const recent = await screen.findByRole('region', { name: 'Recent thoughts' });
     await within(recent).findByText('“Simplify, simplify”');
-    expect(within(recent).queryByRole('button', { name: 'See all' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Highlights & thoughts' })).toBeNull();
+    fireEvent.click(within(recent).getByRole('button', { name: 'See all' }));
+    const hub = await screen.findByRole('region', { name: 'Highlights and thoughts' });
+    expect(within(hub).getByRole('button', { name: 'Thoughts' }).getAttribute('aria-pressed')).toBe('true');
+    await within(hub).findByText('Simplify, simplify');
+    expect(hub.querySelectorAll('.hub-items > li')).toHaveLength(1);
   });
 });
 

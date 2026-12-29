@@ -6,8 +6,10 @@
 // onDeleted, moveDataFolder). Readside: https://github.com/bilskyi/obsidian-readside.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // The import from Readside (importReadside), the store watchers (the reader, books/reader.ts, and the shelf,
-// books/shelf/bookShelf.ts) and the covers chosen on the shelf moving with the data folder are Marknest's own.
+// books/shelf/bookShelf.ts) and the covers chosen on the shelf and the Inbox marks moving with the data folder are
+// Marknest's own.
 import { copyCoverFolder, coversDirOf } from './covers/coverRecords';
+import { hubDirOf } from './shelf/inboxMarks';
 import {
   applyImport,
   checkImport,
@@ -270,13 +272,19 @@ export class BookFeature {
    * After the books moved: the covers chosen on the shelf, and the pictures pasted as covers, are copied beside them
    * (`<data folder>/covers`). A failure leaves them where they were, and the user is told; the books stay moved.
    */
+  /** The chosen covers (covers/) and the notes hub's Inbox marks (hub/) go with the books, each folder on its own. */
   private async copyCovers(fromBooks: string, toBooks: string): Promise<void> {
-    const from = coversDirOf(fromBooks);
-    const to = coversDirOf(toBooks);
-    try {
-      await copyCoverFolder(this.host.adapter, from, to);
-    } catch (e) {
-      this.host.notice(`Marknest moved the book data, but couldn’t copy the chosen covers from ${from} to ${to} (${String(e)}). They are still in ${from}.`);
+    for (const [dirOf, what] of [
+      [coversDirOf, 'the chosen covers'],
+      [hubDirOf, 'the Inbox marks'],
+    ] as const) {
+      const from = dirOf(fromBooks);
+      const to = dirOf(toBooks);
+      try {
+        await copyCoverFolder(this.host.adapter, from, to);
+      } catch (e) {
+        this.host.notice(`Marknest moved the book data, but couldn’t copy ${what} from ${from} to ${to} (${String(e)}). They are still in ${from}.`);
+      }
     }
   }
 
