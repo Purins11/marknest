@@ -83,4 +83,10 @@ the decisions and the way of working; `src/names.ts` holds the names.
     opens Readside's links (`obsidian://readside?…`, `obsidian://margin?…`), so notes keep their links without
     being rewritten; it lets go of them the moment Readside (turned on) registers them, and takes them only at
     start, so a Readside turned off needs Obsidian restarted. Then the switch rehearsed in the test vault. 10c: the
-    everyday vault, backed up first; the switch is made in the user's own Obsidian, and checked by reading only.
+    everyday vault, backed up first; the switch is made in the user's own Obsidian, and checked by reading only. 10b
+    was released as 0.2.0-beta.2. 10c is done on the computer and the phone: every book, highlight and thought
+    matched by id, Readside's files were not changed, and Readside is turned off, not uninstalled. A fix found in
+    use went out as 0.2.0-beta.3: pressing a button on a margin note pushed below its line (the ⋯, the name)
+    moved the focused note to its line under the pointer, and the release on empty margin added a thought; now a
+    press that began on a note or a button adds nothing, and a press on a button in the note's bar doesn't focus
+    the note until its click.
