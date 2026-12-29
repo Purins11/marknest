@@ -1,21 +1,41 @@
-// The book settings and the rules for the data folder. The folder rules' cases follow the Readside fork's
+// The book settings and the rules for the data folder and the book notes folder. The folder rules' cases follow the Readside fork's
 // obsidian/test/dataFolder.test.ts at commit 51f9634 (dataFolderError and overlapError); Readside:
 // https://github.com/bilskyi/obsidian-readside. Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 import { describe, expect, it } from 'vitest';
 import { recoveryMessage } from '../../src/books/recoveryNotice';
-import { BOOK_DEFAULTS, bookFolderError, movedMessage, normalizeFolder, readBookSettings } from '../../src/books/settings';
+import { BOOK_DEFAULTS, bookFolderError, movedMessage, normalizeFolder, noteFolderError, readBookSettings } from '../../src/books/settings';
 import { BOOK_FOLDER } from '../../src/names';
 
 describe('the book settings', () => {
-  it('start off, with the data in Marknest data, PDFs opening in Obsidian’s viewer, and no picture copied as a box is drawn', () => {
-    expect(BOOK_DEFAULTS).toEqual({ booksEnabled: false, bookDataFolder: 'Marknest data', openPdfsInMarknest: false, copyBoxImageOnDraw: false });
+  it('start off, with the data in Marknest data, PDFs opening in Obsidian’s viewer, no picture copied as a box is drawn, and book notes in Marknest', () => {
+    expect(BOOK_DEFAULTS).toEqual({
+      booksEnabled: false,
+      bookDataFolder: 'Marknest data',
+      openPdfsInMarknest: false,
+      copyBoxImageOnDraw: false,
+      bookNotesEnabled: true,
+      bookNotesFolder: 'Marknest',
+    });
     expect(readBookSettings({})).toEqual(BOOK_DEFAULTS);
   });
 
   it('are on only when data.json says true; a folder is normalised, and none that is nothing', () => {
-    expect(readBookSettings({ booksEnabled: true, bookDataFolder: ' 99 system//Books data/ ', openPdfsInMarknest: true, copyBoxImageOnDraw: true })).toEqual({
+    expect(
+      readBookSettings({
+        booksEnabled: true,
+        bookDataFolder: ' 99 system//Books data/ ',
+        openPdfsInMarknest: true,
+        copyBoxImageOnDraw: true,
+        bookNotesEnabled: false,
+        bookNotesFolder: '03 notebook//Books/',
+      }),
+    ).toEqual({
       booksEnabled: true, bookDataFolder: '99 system/Books data', openPdfsInMarknest: true, copyBoxImageOnDraw: true,
+      bookNotesEnabled: false, bookNotesFolder: '03 notebook/Books',
     });
+    // Book notes are off only when data.json says false.
+    expect(readBookSettings({ bookNotesEnabled: 'no' }).bookNotesEnabled).toBe(true);
+    for (const folder of ['', '/', 7]) expect(readBookSettings({ bookNotesFolder: folder }).bookNotesFolder).toBe(BOOK_FOLDER.notes);
     expect(readBookSettings({ copyBoxImageOnDraw: 1 }).copyBoxImageOnDraw).toBe(false);
     expect(readBookSettings({ booksEnabled: 'true', bookDataFolder: '' }).booksEnabled).toBe(false);
     expect(readBookSettings({ openPdfsInMarknest: 'yes' }).openPdfsInMarknest).toBe(false);
@@ -44,6 +64,21 @@ describe('bookFolderError', () => {
     expect(bookFolderError('Marknest', '.obsidian')).toMatch('one inside the other');
     expect(bookFolderError('Marknest/data', '.obsidian')).toMatch('one inside the other');
     expect(bookFolderError('03 notebook', '.obsidian', '03 notebook/Marknest')).toMatch('one inside the other');
+  });
+});
+
+describe('noteFolderError', () => {
+  it('accepts ordinary vault folders', () => {
+    expect(noteFolderError('Marknest', '.obsidian', 'Marknest data')).toBeNull();
+    expect(noteFolderError('03 notebook/Books', '.obsidian', '99 system/Marknest data')).toBeNull();
+  });
+
+  it('refuses no folder, the config folder, dot folders, and the data folder either way round', () => {
+    expect(noteFolderError('', '.obsidian', 'Marknest data')).toMatch('Choose a folder');
+    expect(noteFolderError('.obsidian/notes', '.obsidian', 'Marknest data')).toMatch('config folder');
+    expect(noteFolderError('Books/.notes', '.obsidian', 'Marknest data')).toMatch('starts with a dot');
+    expect(noteFolderError('Marknest data/notes', '.obsidian', 'Marknest data')).toMatch('one inside the other');
+    expect(noteFolderError('99 system', '.obsidian', '99 system/Marknest data')).toMatch('one inside the other');
   });
 });
 

@@ -3,7 +3,8 @@
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, the text shown when a change can't be saved, the log names, the index key of a missing book,
 // parseIndex, parseBookFile, localDay and ORPHAN exported (for the import from Readside), and a swept book whose PDF or EPUB
-// is still at its path not reported (another device's book: the index is each device's own).
+// is still at its path not reported (another device's book: the index is each device's own), and onChange says whether a change
+// came from the book's file on disk (the book notes wait longer for another device's).
 import { parseLocation, spotOf } from '../model/location';
 import { displayTitle } from '../model/titles';
 import type { BookEntry } from '../model/types';
@@ -310,7 +311,7 @@ export class BookStore {
   private loading = new Map<string, Promise<Slot>>();
   /** annotation / thought id → book id, for the books loaded so far. */
   private owners = new Map<string, string>();
-  private listeners = new Set<(bookId: string) => void>();
+  private listeners = new Set<(bookId: string, fromDisk: boolean) => void>();
   private indexQueue: Promise<void> = Promise.resolve();
   /** openPath, renamePath and markMissing run one at a time, in call order. */
   private indexOps: Promise<unknown> = Promise.resolve();
@@ -611,7 +612,11 @@ export class BookStore {
     }
   }
 
-  onChange(listener: (bookId: string) => void): () => void {
+  /**
+   * Tells `listener` of every change to a book. `fromDisk` (Marknest): the change came from the book's file on
+   * disk (another device's copy, merged in), not from a change made here.
+   */
+  onChange(listener: (bookId: string, fromDisk: boolean) => void): () => void {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
@@ -648,7 +653,7 @@ export class BookStore {
       } catch {
         return;
       }
-      this.emit(bookId);
+      this.emit(bookId, true);
       return;
     }
     // A write under way finishes first; it merged what was on disk when it started.
@@ -685,7 +690,7 @@ export class BookStore {
     if (!sameContent(merged, slot.live)) {
       slot.live = merged;
       this.track(merged);
-      this.emit(bookId);
+      this.emit(bookId, true);
       for (const l of this.externalListeners) {
         try {
           l(bookId);
@@ -1144,10 +1149,10 @@ export class BookStore {
     for (const t of f.thoughts) this.owners.set(t.id, f.book.id);
   }
 
-  private emit(bookId: string): void {
+  private emit(bookId: string, fromDisk = false): void {
     for (const l of this.listeners) {
       try {
-        l(bookId);
+        l(bookId, fromDisk);
       } catch (e) {
         console.error('marknest: change listener failed', e);
       }

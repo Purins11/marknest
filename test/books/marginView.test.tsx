@@ -2,7 +2,7 @@
 // at commit 51f9634: obsidian/test/marginView.test.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, Marknest’s view type, scope class and name in what the user reads, the reader's error
-// boundary, and the view's class that keeps a phone's keyboard from taking the reader's height.
+// boundary, the view's class that keeps a phone's keyboard from taking the reader's height, and the book note's menu item.
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -503,10 +503,10 @@ describe('MarginView: an EPUB (E7)', () => {
     const { view } = await open({ file: 'Books/Moby.epub' });
     await waitFor(() => expect(view.commands.current).not.toBeNull());
     expect(titles(view)).not.toContain(OPEN_IN_OBSIDIAN);
-    // Book notes come later (stage 8): with no host for them, the menu offers none.
-    expect(titles(view)).not.toContain('Open notebook note');
+    // With no host for book notes, the menu offers none.
+    expect(titles(view)).not.toContain('Open book note');
     host.notebookNote = async () => ({ path: null, enabled: false });
-    expect(titles(view)).toContain('Open notebook note');
+    expect(titles(view)).toContain('Open book note');
     const setViewState = vi.spyOn(view.leaf, 'setViewState');
     await view.openInObsidian();
     expect(setViewState).not.toHaveBeenCalled();

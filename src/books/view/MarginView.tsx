@@ -2,7 +2,8 @@
 // at commit 51f9634: obsidian/src/view/MarginView.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, Marknest’s view type, scope class and name in what the user reads, and the log names;
-// the pane menu offers the book note only when the host has book notes; a box's picture copied as it is drawn (copyBoxOnDraw);
+// the pane menu offers "Open book note" only when the host has book notes, and the host makes a note there is none of yet;
+// a box's picture copied as it is drawn (copyBoxOnDraw);
 // an error while the reader draws shows what happened and Try again (ReaderErrorBoundary), not an empty pane; and the
 // view's own class (CSS.readerView), by which styles.css keeps a phone's on-screen keyboard from taking the reader's height.
 import { CSS, VIEW } from '../../names';
@@ -103,8 +104,8 @@ export interface MarginHost {
   /** Shows `file` in Obsidian's own PDF viewer in `leaf` (and keeps "Open PDFs in Margin" from taking it back). */
   openInObsidian?: (leaf: WorkspaceLeaf, file: TFile) => Promise<void>;
   /**
-   * The book's notebook note, if it exists in the vault, and whether notebook notes are on. `moved`: a note
-   * was written for the book once, but that file is no longer in the vault.
+   * The book's note, written now (made when there is none yet), and whether book notes are on; `path` null when
+   * it couldn't be written. `moved`: a note was written for the book once, but that file is no longer in the vault.
    */
   notebookNote?: (file: TFile) => Promise<{ path: string | null; enabled: boolean; moved?: boolean }>;
   /** Vault notes for a `[[` typed in a thought editor. */
@@ -528,7 +529,7 @@ export class MarginView extends FileView implements HoverParent {
     }
     if (this.host.notebookNote) {
       menu.addItem((item) =>
-        item.setTitle('Open notebook note').setIcon('notebook-pen').setSection('open').onClick(() => void this.openNotebookNote()),
+        item.setTitle('Open book note').setIcon('notebook-pen').setSection('open').onClick(() => void this.openNotebookNote()),
       );
     }
     if (this.host.copyLink) {
@@ -547,7 +548,7 @@ export class MarginView extends FileView implements HoverParent {
     else await this.leaf.setViewState({ type: OBSIDIAN_PDF_VIEW, state: { file: file.path }, active: true });
   }
 
-  /** Opens the book's notebook note in a new tab, or says why there is none yet. */
+  /** Opens the book's note in a new tab, or says why there is none. */
   async openNotebookNote(): Promise<void> {
     const file = this.file;
     if (!file || !this.host.notebookNote) return;
@@ -559,7 +560,7 @@ export class MarginView extends FileView implements HoverParent {
     }
     if (!enabled) new Notice('Marknest: book notes are turned off in settings.');
     else if (moved) new Notice("Marknest: the book note was moved or deleted; it's rewritten on your next change.");
-    else new Notice('Marknest: this book has no book note yet. It appears after your first highlight or thought.');
+    else new Notice('Marknest couldn’t write this book’s note just now. Try again in a moment.');
   }
 
   /** Writes a Markdown link to the page on screen to the clipboard. */

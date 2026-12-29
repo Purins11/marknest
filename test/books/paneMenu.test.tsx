@@ -2,7 +2,8 @@
 // at commit 51f9634: obsidian/test/paneMenu.test.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, Marknest’s test plugin (plugin.ts), Marknest in the messages, and the layout made
-// ready before .pdf is claimed. Left out: the notebook note (book notes come in stage 8) and the shelf (a later stage).
+// ready before .pdf is claimed; the book note ("Open book note") is made when there is none, found by its mark, and has
+// no command. Left out: the shelf (a later stage).
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,7 +11,7 @@ vi.mock('../../src/books/renderers/pdf/PdfRenderer', async () => ({ PdfRenderer:
 
 import { FileView, Menu, Notice, __setPdfJs, type App, type TFile } from 'obsidian';
 import * as bodySaves from '../../src/books/features/notebook/bodySaves';
-import { setBackend } from '../../src/books/lib/backend';
+import { backend, setBackend } from '../../src/books/lib/backend';
 import { pdfLocation, pdfPoint } from '../../src/books/model/location';
 import { epubLocation, epubPoint } from '../../src/books/model/location';
 import { OPENING_DELAY_MS } from '../../src/books/features/reader/ReaderState';
@@ -106,11 +107,11 @@ afterEach(async () => {
 });
 
 describe('the pane menu', () => {
-  it('keeps Obsidian’s own items and adds Marknest’s two, with lucide icons (no book note before book notes come)', async () => {
+  it('keeps Obsidian’s own items and adds the three Marknest items, with lucide icons', async () => {
     const view = await openWalden(await setup());
     const items = paneMenu(view);
-    expect(items.map((i) => i.title)).toEqual(['Close', "Open in Obsidian's viewer", 'Copy link to this page']);
-    expect(items.slice(1).map((i) => i.icon)).toEqual(['file-text', 'link']);
+    expect(items.map((i) => i.title)).toEqual(['Close', "Open in Obsidian's viewer", 'Open book note', 'Copy link to this page']);
+    expect(items.slice(1).map((i) => i.icon)).toEqual(['file-text', 'notebook-pen', 'link']);
   });
 
   it('"Open in Obsidian\'s viewer" switches the leaf to Obsidian’s PDF view of the same file', async () => {
@@ -423,6 +424,83 @@ describe('copy', () => {
     }
     expect(literals.length).toBeGreaterThan(8);
     for (const text of literals) expect(text, text).toMatch(/^Marknest\b/);
+  });
+});
+
+describe('the book note', () => {
+  const highlight = (p: BooksPlugin, path = 'Books/Walden.pdf') =>
+    backend().createAnnotation({
+      bookId: p.store.bookIdForPath(path)!,
+      location: pdfLocation({ page: 1, start: 0, end: 8 }),
+      quote: 'Simplify',
+      color: 'yellow',
+    });
+  const newTabs = () => app.workspace.leaves.filter((l) => (l as unknown as WorkspaceLeaf).openedFile);
+  const fast = (p: BooksPlugin) => (p.reader.notes!.scheduler.delayMs = 10);
+
+  it('opens in a new tab once it exists', async () => {
+    const p = await setup();
+    fast(p);
+    const view = await openWalden(p);
+    await highlight(p);
+    await waitFor(() => expect(app.vault.getFileByPath('Marknest/Walden.md')).not.toBeNull());
+    const before = app.workspace.leaves.length;
+    await act(async () => item(paneMenu(view), 'Open book note').handler!());
+    await waitFor(() => expect(app.workspace.leaves.length).toBe(before + 1));
+    expect((newTabs()[0] as unknown as WorkspaceLeaf).openedFile?.path).toBe('Marknest/Walden.md');
+    expect(view.leaf.view).toBe(view);
+  });
+
+  it('finds a second book of the same title at its "(2)" note, by the note’s mark', async () => {
+    const p = await setup();
+    fast(p);
+    const other = app.vault.addBinary('Elsewhere/Walden.pdf', pdfBytes('another walden'));
+    await openWalden(p);
+    await highlight(p);
+    await waitFor(() => expect(app.vault.getFileByPath('Marknest/Walden.md')).not.toBeNull());
+    const second = await openWalden(p, other);
+    await highlight(p, 'Elsewhere/Walden.pdf');
+    await waitFor(() => expect(app.vault.getFileByPath('Marknest/Walden (2).md')).not.toBeNull());
+    await act(async () => second.openNotebookNote());
+    expect((newTabs().at(-1) as unknown as WorkspaceLeaf).openedFile?.path).toBe('Marknest/Walden (2).md');
+  });
+
+  it('none yet: it is made now and opened; book notes off: a Notice says they are off in settings', async () => {
+    const p = await setup();
+    const view = await openWalden(p);
+    await act(async () => view.openNotebookNote());
+    expect(app.vault.getFileByPath('Marknest/Walden.md')).not.toBeNull();
+    expect((newTabs().at(-1) as unknown as WorkspaceLeaf).openedFile?.path).toBe('Marknest/Walden.md');
+    p.settings.bookNotesEnabled = false;
+    const tabs = newTabs().length;
+    await act(async () => view.openNotebookNote());
+    expect(Notice.messages.at(-1)).toBe('Marknest: book notes are turned off in settings.');
+    expect(newTabs()).toHaveLength(tabs);
+  });
+
+  it('a note that was deleted is written again and opened', async () => {
+    const p = await setup();
+    fast(p);
+    const view = await openWalden(p);
+    await highlight(p);
+    await waitFor(() => expect(app.vault.getFileByPath('Marknest/Walden.md')).not.toBeNull());
+    await app.vault.delete(app.vault.getFileByPath('Marknest/Walden.md')!);
+    await act(async () => view.openNotebookNote());
+    expect(await app.vault.read(app.vault.getFileByPath('Marknest/Walden.md')!)).toContain('> Simplify');
+    expect((newTabs().at(-1) as unknown as WorkspaceLeaf).openedFile?.path).toBe('Marknest/Walden.md');
+  });
+
+  it('highlights whose note is still pending: the note is written now and opened', async () => {
+    const p = await setup();
+    // Notes far behind the changes: nothing is written by itself during this test.
+    p.reader.notes!.scheduler.delayMs = 60_000;
+    const view = await openWalden(p);
+    await highlight(p);
+    await tick();
+    expect(app.vault.getFileByPath('Marknest/Walden.md')).toBeNull();
+    await act(async () => view.openNotebookNote());
+    expect(await app.vault.read(app.vault.getFileByPath('Marknest/Walden.md')!)).toContain('> Simplify');
+    expect((newTabs().at(-1) as unknown as WorkspaceLeaf | undefined)?.openedFile?.path).toBe('Marknest/Walden.md');
   });
 });
 

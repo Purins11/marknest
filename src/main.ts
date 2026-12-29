@@ -3,9 +3,9 @@ import { confirmModal } from './books/confirmModal';
 import { BookFeature } from './books/feature';
 import type { ImportAdapter } from './books/importReadside';
 import { afterPreviousInstance, BookReader } from './books/reader';
-import { readBookSettings } from './books/settings';
+import { noteFolderError, readBookSettings } from './books/settings';
 import type { MoveAdapter } from './books/store/booksFolder';
-import { COMMAND } from './names';
+import { BOOK_FOLDER, COMMAND } from './names';
 import { NOTEBOOK_BUTTON, showNotebookCount } from './notebook/headerButton';
 import { NotebookHub } from './notebook/hub';
 import { NOTEBOOK_VIEW, NotebookView } from './notebook/view';
@@ -30,7 +30,8 @@ import type { Thought } from './store/types';
  * Stage 3: Translate, with Google Cloud Translation (the key in Obsidian's SecretStorage).
  * Books (in development, off by default): their data, kept by Readside's book store (books/feature.ts),
  * the import of Readside's books (books/importReadside.ts), and Readside's PDF and EPUB reader
- * (books/reader.ts), which translates through the notes' provider (translate/bookHost.ts).
+ * (books/reader.ts), which translates through the notes' provider (translate/bookHost.ts) and writes each
+ * book's highlights and thoughts to a book note (books/notes).
  */
 export default class MarknestPlugin extends Plugin {
   store!: NoteStore;
@@ -95,6 +96,20 @@ export default class MarknestPlugin extends Plugin {
       this.settings.copyBoxImageOnDraw = on;
       await this.saveSettings();
     },
+    setNotesEnabled: async (on) => {
+      this.settings.bookNotesEnabled = on;
+      await this.saveSettings();
+      if (on) await this.reader.notes?.turnedOn(this.reader.openBookIds());
+    },
+    moveNotes: async (folder) => {
+      const from = this.notesFolder();
+      const error = noteFolderError(folder, this.app.vault.configDir, this.settings.bookDataFolder);
+      if (error) throw new Error(error);
+      // Saved first: from now on every note is written there, whatever the move manages.
+      this.settings.bookNotesFolder = folder;
+      await this.saveSettings();
+      return (await this.reader.notes?.moveFolder(from, folder)) ?? { moved: 0, stayed: 0 };
+    },
   };
   private host: SessionHost = {
     openThought: (path, id, draft) => this.openThought(path, id, draft),
@@ -124,6 +139,7 @@ export default class MarknestPlugin extends Plugin {
         }
       },
       confirm: (title, lines, okLabel) => confirmModal(this.app, lines, { title, okLabel }),
+      notesFolder: () => this.notesFolder(),
     });
     // A plugin update: the previous instance may still be writing its books. Obsidian awaits onload, so
     // the leaves wait too.
@@ -138,6 +154,7 @@ export default class MarknestPlugin extends Plugin {
       openPdfs: () => this.settings.openPdfsInMarknest,
       copyBoxOnDraw: () => this.settings.copyBoxImageOnDraw,
       translate: () => this.bookTranslation,
+      notes: { enabled: () => this.settings.bookNotesEnabled, folder: () => this.notesFolder() },
     });
     this.reader.load();
     this.addSettingTab(new MarknestSettingTab(this.app, this, () => this.settings, () => this.saveSettings(), this.booksSetting));
@@ -271,8 +288,11 @@ export default class MarknestPlugin extends Plugin {
     const data: unknown = await this.loadData();
     const next = readBookSettings(data && typeof data === 'object' ? (data as Record<string, unknown>) : {});
     const s = this.settings;
-    // Copying a box's picture as it is drawn, and where PDFs open, need no restart.
+    // Copying a box's picture as it is drawn, and where PDFs open, need no restart; nor do the book notes: a new
+    // folder's notes were moved there on the other device, and come through the sync.
     s.copyBoxImageOnDraw = next.copyBoxImageOnDraw;
+    s.bookNotesEnabled = next.bookNotesEnabled;
+    s.bookNotesFolder = next.bookNotesFolder;
     if (next.openPdfsInMarknest !== s.openPdfsInMarknest) {
       s.openPdfsInMarknest = next.openPdfsInMarknest;
       this.reader.applyPdfClaim();
@@ -362,6 +382,16 @@ export default class MarknestPlugin extends Plugin {
   }
 
   /** data.json: the target language and the key's secret name, never the key; settings it doesn't know stay. */
+  /** The book notes folder: the setting, or the default when it can't be used (data.json edited by hand). */
+  private notesFolder(): string {
+    const folder = this.settings.bookNotesFolder;
+    if (!noteFolderError(folder, this.app.vault.configDir, this.settings.bookDataFolder)) return folder;
+    if (!this.warnedNotesFolder) console.warn(`marknest: the book notes folder ${folder} can't be used; the notes go to ${BOOK_FOLDER.notes}`);
+    this.warnedNotesFolder = true;
+    return BOOK_FOLDER.notes;
+  }
+  private warnedNotesFolder = false;
+
   private async saveSettings(): Promise<void> {
     await this.saveData(settingsData(this.settings, this.otherData));
   }

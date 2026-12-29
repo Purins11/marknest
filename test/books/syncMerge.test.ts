@@ -2,7 +2,7 @@
 // at commit 51f9634: obsidian/test/syncMerge.test.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths; a colour that is one (the fork doesn't type-check its tests); the reader's
-// backend (not here yet) is stood in for by the same store calls.
+// backend (not here yet) is stood in for by the same store calls; onChange says the change came from the file on disk.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryAdapter } from './memoryAdapter';
 import { pdfLocation, serializeLocation } from '../../src/books/model/location';
@@ -343,7 +343,7 @@ describe('BookStore: another device’s copy of a book (fork)', () => {
     await fresh.flush();
     expect(fresh.peek(id)).toBeNull();
     expect(fresh.shelfEntries()[0].summary?.annotationCount).toBe(2);
-    expect(changed).toHaveBeenCalledWith(id);
+    expect(changed).toHaveBeenCalledWith(id, true);
   });
 });
 

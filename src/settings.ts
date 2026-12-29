@@ -2,7 +2,7 @@
 // https://github.com/bilskyi/obsidian-readside). Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 import { Notice, PluginSettingTab, SecretComponent, Setting, type App, type Plugin } from 'obsidian';
 import type { FolderMoved } from './books/feature';
-import { BOOK_KEYS, bookFolderError, movedMessage, normalizeFolder, readBookSettings, type BookSettings } from './books/settings';
+import { BOOK_KEYS, bookFolderError, movedMessage, normalizeFolder, noteFolderError, readBookSettings, type BookSettings } from './books/settings';
 import { isLanguage, languages } from './translate/languages';
 
 export interface MarknestSettings extends BookSettings {
@@ -56,6 +56,8 @@ export function settingsData(s: MarknestSettings, other: Record<string, unknown>
     bookDataFolder: s.bookDataFolder,
     openPdfsInMarknest: s.openPdfsInMarknest,
     copyBoxImageOnDraw: s.copyBoxImageOnDraw,
+    bookNotesEnabled: s.bookNotesEnabled,
+    bookNotesFolder: s.bookNotesFolder,
   };
 }
 
@@ -79,6 +81,10 @@ export interface BooksSettingHost {
   setOpenPdfs(on: boolean): Promise<void>;
   /** "Copy the image right after boxing" on or off, saved; the next box drawn follows it. */
   setCopyBoxImage(on: boolean): Promise<void>;
+  /** "Book notes" on or off, saved; turned on, the notes there are (and the open books') are written again shortly. */
+  setNotesEnabled(on: boolean): Promise<void>;
+  /** The book notes folder is `folder` (normalised) from now on, saved; the notes move there now. Throws when it can't be used. */
+  moveNotes(folder: string): Promise<{ moved: number; stayed: number }>;
 }
 
 export const BOOKS_DESC =
@@ -94,6 +100,21 @@ export const COPY_BOX_DESC =
 export const BOOK_FOLDER_DESC =
   'The vault folder of the book data, one file a book in its books folder, so Obsidian Sync carries it. ' +
   'Move copies the files there, checks every copy, then switches; the folder they were in stays as it was.';
+export const NOTES_DESC =
+  'Each book’s highlights and thoughts, written to a Markdown note of its own a moment after they change, each linked ' +
+  'to its page. The note is Marknest’s: edits made in it are kept in a copy when Marknest writes it again. ' +
+  'Off, no book note is written or changed.';
+export const NOTES_FOLDER_DESC =
+  'The vault folder of the book notes. Move takes the notes there now; a note whose name is taken there stays where it is.';
+
+/** The Notice after the book notes moved. */
+export function notesMovedMessage(m: { moved: number; stayed: number }, from: string, to: string): string {
+  const n = (k: number) => `${k} book ${k === 1 ? 'note' : 'notes'}`;
+  return (
+    `Marknest writes the book notes in ${to} now${m.moved ? ` and moved ${n(m.moved)} there` : ''}.` +
+    (m.stayed ? ` ${n(m.stayed)} stayed in ${from}: a note of the same name is in ${to} already.` : '')
+  );
+}
 export const IMPORT_DESC =
   'Copies the books, highlights and thoughts Readside has into Marknest, after showing what it will do. ' +
   'Readside’s files are only read. Run it again at any time: only what changed is added.';
@@ -168,7 +189,7 @@ export class MarknestSettingTab extends PluginSettingTab {
         b.setButtonText('Move').onClick(async () => {
           const to = normalizeFolder(typed);
           if (to === s.bookDataFolder) return;
-          const error = bookFolderError(to, this.app.vault.configDir);
+          const error = bookFolderError(to, this.app.vault.configDir, s.bookNotesFolder);
           if (error) {
             new Notice(error, 0);
             return;
@@ -199,6 +220,45 @@ export class MarknestSettingTab extends PluginSettingTab {
       .addToggle((t) =>
         t.setValue(s.copyBoxImageOnDraw).onChange(async (on) => {
           await this.books.setCopyBoxImage(on);
+        }),
+      );
+    new Setting(containerEl)
+      .setName('Book notes')
+      .setDesc(NOTES_DESC)
+      .addToggle((t) =>
+        t.setValue(s.bookNotesEnabled).onChange(async (on) => {
+          await this.books.setNotesEnabled(on);
+        }),
+      );
+    let typedNotes = s.bookNotesFolder;
+    new Setting(containerEl)
+      .setName('Book notes folder')
+      .setDesc(NOTES_FOLDER_DESC)
+      .addText((t) =>
+        t
+          .setPlaceholder(s.bookNotesFolder)
+          .setValue(s.bookNotesFolder)
+          .onChange((v) => {
+            typedNotes = v;
+          }),
+      )
+      .addButton((b) =>
+        b.setButtonText('Move').onClick(async () => {
+          const to = normalizeFolder(typedNotes);
+          if (to === s.bookNotesFolder) return;
+          const error = noteFolderError(to, this.app.vault.configDir, s.bookDataFolder);
+          if (error) {
+            new Notice(error, 0);
+            return;
+          }
+          const from = s.bookNotesFolder;
+          b.setDisabled(true);
+          try {
+            new Notice(notesMovedMessage(await this.books.moveNotes(to), from, to), 0);
+          } catch (e) {
+            new Notice(`Marknest couldn’t move every book note to ${to}: ${String(e)} What didn’t move stays in ${from}.`, 0);
+          }
+          this.display();
         }),
       );
     new Setting(containerEl)

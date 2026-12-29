@@ -20,6 +20,7 @@ import {
   type ImportRefused,
 } from './importReadside';
 import { recoveryMessage } from './recoveryNotice';
+import { BOOK_FOLDER } from '../names';
 import { bookFolderError } from './settings';
 import { BookStore, type StoreOptions } from './store/bookStore';
 import { booksDirOf, copyBooksFolder, under, type BooksMoved, type MoveAdapter } from './store/booksFolder';
@@ -40,6 +41,8 @@ export interface BookHost {
   saveFolder(folder: string): Promise<void>;
   /** Asks the user (a modal): true for OK. */
   confirm(title: string, lines: string[], okLabel: string): Promise<boolean>;
+  /** The book notes folder (normalised), which the data folder is kept apart from; BOOK_FOLDER.notes when not given. */
+  notesFolder?(): string;
 }
 
 /** What a move did: null when nothing was copied (the folder was the same, or there were no book files yet). */
@@ -105,7 +108,7 @@ export class BookFeature {
    */
   start(folder: string): string | null {
     if (this.store) return null;
-    const error = bookFolderError(folder, this.host.configDir);
+    const error = this.folderError(folder);
     if (error) return error;
     this.folder = folder;
     // An import has the store off while it writes: the books start again when it is done.
@@ -124,6 +127,11 @@ export class BookFeature {
     this.ready.catch((e) => this.host.notice(`Marknest couldn’t read its saved books: ${String(e)}`));
     for (const w of this.watchers) w.started(store);
     return null;
+  }
+
+  /** Why `folder` (normalised) can't hold the book data, or null. */
+  private folderError(folder: string): string | null {
+    return bookFolderError(folder, this.host.configDir, this.host.notesFolder?.() ?? BOOK_FOLDER.notes);
   }
 
   /** Turns the books off: what is waiting is written, then the store closes. Off already: nothing. */
@@ -226,7 +234,7 @@ export class BookFeature {
    */
   async moveTo(from: string, to: string): Promise<FolderMoved> {
     if (this.importing) throw new MarginError('Marknest is importing from Readside; move the book data once that is done.');
-    const error = bookFolderError(to, this.host.configDir);
+    const error = this.folderError(to);
     if (error) throw new MarginError(error);
     const toDir = booksDirOf(this.host.root, to);
     const store = this.store;

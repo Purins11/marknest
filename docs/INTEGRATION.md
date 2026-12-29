@@ -53,5 +53,11 @@ the decisions and the way of working; `src/names.ts` holds the names.
 7. Translation in books (Google; the provider interface). Books translate through the notes' provider
    (`TranslateProvider`, `src/translate/types.ts`), with their key and default target; no downloads and no
    ⌥-hover yet (they come with an offline provider).
-8. Book notes, with the boxes' pictures in them. Then the shelf and covers, a stage of their own.
+8. Book notes, with the boxes' pictures in them. Then the shelf and covers, a stage of their own. 8a writes
+   each book's note ("Book notes" on by default, in the folder `Marknest`) a moment after the book changes,
+   from the book's data only. Instead of a record per device, each note ends in a hidden mark with its book's id
+   and a fingerprint of what Marknest wrote, so every device tells from the note itself which book it is and
+   whether it was edited: an edited note is kept in a copy before it is written again, by the device where
+   the change was made (a change synced from another device waits longer, and never makes a copy). A note
+   without its book's mark is never taken over. 8b adds the boxes' pictures.
 9. Switch over: the test vault, then the everyday vault, with a backup first.

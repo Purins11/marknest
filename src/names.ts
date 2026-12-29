@@ -52,24 +52,24 @@ export const CSS = {
   bookScope: 'mn-app',
   /** On the book reader view's own `.view-content`: there styles.css keeps a phone's keyboard from taking the reader's height. */
   readerView: 'mn-reader-view',
-  /** Reserved: book notes carry `cssclasses: [marknest]`; their colours are in styles.css, no snippet. */
+  /** Book notes carry `cssclasses: [marknest]`; their colours are in styles.css, no snippet. */
   noteClass: 'marknest',
 } as const;
 
-/** Reserved: the callouts of book notes, as `[!mn-thought]`, `[!mn-thought|text]`, `[!mn-note]`. */
+/** The callouts of book notes, as `[!mn-thought]`, `[!mn-thought|text]`, `[!mn-note]`. */
 export const CALLOUT = {
   thought: 'mn-thought',
   note: 'mn-note',
 } as const;
 
-/** Reserved: the properties of a book note (its book, and how far it is read). */
+/** The properties of a book note (its book, and how far it is read). */
 export const PROPERTY = {
   book: 'marknest-book',
   progress: 'marknest-progress',
 } as const;
 
 /**
- * The settings of the book features (data.json; the notes folder is reserved). Names that a version without them keeps
+ * The settings of the book features (data.json). Names that a version without them keeps
  * (settings.ts otherSettings), so none may mention a key, token, secret, password or credential.
  */
 export const BOOK_SETTING = {
@@ -81,12 +81,14 @@ export const BOOK_SETTING = {
   openPdfs: 'openPdfsInMarknest',
   /** On: a PDF box just drawn goes to the clipboard as a picture at once. Off, the default. */
   copyBoxImage: 'copyBoxImageOnDraw',
-  /** Reserved: the vault folder of the book notes. */
+  /** On, the default: each book's highlights and thoughts are written to its book note, a Markdown file. */
+  notesEnabled: 'bookNotesEnabled',
+  /** The vault folder of the book notes. */
   notesFolder: 'bookNotesFolder',
 } as const;
 
 /**
- * Where the books go by default (the notes' is reserved); both can be changed in the settings. Ordinary vault folders
+ * Where the books go by default; both can be changed in the settings. Ordinary vault folders
  * (not in the config folder, no dot), so git and Sync carry them; neither inside the other.
  */
 export const BOOK_FOLDER = {

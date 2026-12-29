@@ -6,8 +6,8 @@
 // plugin that works only while the books are on, on the book feature's store (feature.ts); pdf.js loads with
 // the first PDF; PDFs are claimed only once every plugin has loaded, and never from another plugin; .epub the
 // same way, while the books are on (Obsidian has no EPUB viewer); translation through the plugin's translate host
-// (Google, as for notes: no downloads); no shelf, covers, book notes or box pictures yet, but a box's picture can
-// be copied; Marknest in what the user reads.
+// (Google, as for notes: no downloads); the book notes through notes/bookNotes.ts; no shelf, covers or box pictures
+// in notes yet, but a box's picture can be copied; Marknest in what the user reads.
 import {
   FileView,
   loadPdfJs,
@@ -47,6 +47,7 @@ import { setPdfjs } from './renderers/pdf/pdfjsProvider';
 import type { BookStore } from './store/bookStore';
 import { BookFileMissing, MarginError } from './store/errors';
 import { fingerprint } from './store/hash';
+import { BookNotes, type BookNotesSettings } from './notes/bookNotes';
 import { MarginView, OBSIDIAN_PDF_VIEW, VIEW_TYPE, type MarginHost } from './view/MarginView';
 import './renderers/pdf/pdf.css';
 import './renderers/epub/epub.css';
@@ -122,6 +123,8 @@ export interface ReaderSettings {
   copyBoxOnDraw(): boolean;
   /** The plugin's translate host, the same object on every call; null (or none): no Translate in the reader. */
   translate?(): TranslateHost | null;
+  /** The book notes' settings; none: no book notes. */
+  notes?: BookNotesSettings;
 }
 
 /**
@@ -151,6 +154,8 @@ export class BookReader implements StoreWatcher {
   private backlinkLeaf: WorkspaceLeaf | null = null;
   /** Where vault notes link into open books; idle until a view watches one. */
   backlinks: BacklinkIndex | null = null;
+  /** The book notes (spec §6), when the plugin has them. */
+  readonly notes: BookNotes | null;
 
   readonly host: MarginHost = {
     copyBoxOnDraw: () => this.settings.copyBoxOnDraw(),
@@ -189,7 +194,10 @@ export class BookReader implements StoreWatcher {
     closed: async (bookId) => {
       const store = this.store;
       if (store && !store.isClosed) await store.flush(bookId);
+      // The book's note, now (not NOTE_DELAY_MS later); bounded, it never holds the teardown long.
+      await this.notes?.viewClosed(bookId);
     },
+    notebookNote: async (file) => (this.notes ? this.notes.noteFor(file.path) : { path: null, enabled: false }),
     // The reader says "Link copied" itself; a failure is rethrown, so its problem banner is the one message.
     copyLink: async (file, location, quote) => {
       try {
@@ -243,7 +251,17 @@ export class BookReader implements StoreWatcher {
     private readonly plugin: Plugin,
     private readonly books: BookFeature,
     private readonly settings: ReaderSettings,
-  ) {}
+  ) {
+    this.notes = settings.notes
+      ? new BookNotes({
+          app: plugin.app,
+          books,
+          settings: settings.notes,
+          pdfReady: () => this.loadPdf(),
+          notice: (message) => new Notice(message),
+        })
+      : null;
+  }
 
   private get app() {
     return this.plugin.app;
@@ -265,6 +283,8 @@ export class BookReader implements StoreWatcher {
       this.applyPdfClaim();
     });
     this.books.watch(this);
+    // After the reader: when the books stop, the views' last changes reach the store before the notes are written.
+    this.notes?.load(p);
 
     const backlinks = new BacklinkIndex(this.app);
     this.backlinks = backlinks;
@@ -305,10 +325,12 @@ export class BookReader implements StoreWatcher {
     p.registerEvent(
       this.app.workspace.on('quit', (tasks: Tasks) =>
         tasks.add(async () => {
+          this.notes?.ending();
           // The window goes next: release the views so their pending position and zoom are written too.
           const released = this.releaseViews();
           await flushAllBounded();
           await released;
+          await this.notes?.flushAll();
           const store = this.store;
           if (store && !store.isClosed) await store.flush();
         }),
@@ -316,7 +338,8 @@ export class BookReader implements StoreWatcher {
     );
     // Reload, or a quit that skips the tasks: best effort, the window may go before the writes land.
     p.registerDomEvent(window, 'beforeunload', () => {
-      void flushAll().then(() => {
+      void flushAll().then(async () => {
+        await this.notes?.flushAll();
         const store = this.store;
         if (store && !store.isClosed) return store.flush();
       });
@@ -330,6 +353,7 @@ export class BookReader implements StoreWatcher {
    */
   unload(): Promise<void> {
     this.unloading = true;
+    this.notes?.ending();
     const released = this.releaseViews();
     const tail = (async () => {
       try {
@@ -396,6 +420,11 @@ export class BookReader implements StoreWatcher {
 
   inUse(): boolean {
     return this.views.size > 0 || this.app.workspace.getLeavesOfType(VIEW_TYPE).length > 0;
+  }
+
+  /** The books open in a reader view. */
+  openBookIds(): string[] {
+    return [...this.views].map((v) => v.bookId).filter((id): id is string => !!id);
   }
 
   // ---- for the plugin ----

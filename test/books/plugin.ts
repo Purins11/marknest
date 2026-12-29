@@ -44,6 +44,7 @@ export class BooksPlugin extends Plugin {
         await this.saveSettings();
       },
       confirm: (title, lines, okLabel) => confirmModal(this.app, lines, { title, okLabel }),
+      notesFolder: () => this.settings.bookNotesFolder,
     });
     await afterPreviousInstance();
     if (this.settings.booksEnabled) this.books.start(this.settings.bookDataFolder);
@@ -51,6 +52,7 @@ export class BooksPlugin extends Plugin {
       openPdfs: () => this.settings.openPdfsInMarknest,
       copyBoxOnDraw: () => this.settings.copyBoxImageOnDraw,
       translate: () => this.translation,
+      notes: { enabled: () => this.settings.bookNotesEnabled, folder: () => this.settings.bookNotesFolder },
     });
     this.reader.load();
     this.ready = this.books.loaded().then((s) => {
