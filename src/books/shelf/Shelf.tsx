@@ -3,7 +3,7 @@
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: Marknest's name in the title and messages, the log name; an Inbox entry is marked done with
 // its book, and the Inbox follows marks made on another device (onInboxChange); a picture cover is shown whole,
-// with the title under it rather than over it (a cover's own title showed through).
+// with the title under it rather than over it (a cover's own title showed through); timers are the window's (window.setTimeout and the like).
 import { Keymap, type PaneType } from 'obsidian';
 import { Component, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { debounce } from '../lib/debounce';
@@ -343,7 +343,7 @@ export function Shelf({ source, ready, onOpen, onPick, visibility = ALWAYS_VISIB
     if (!entries || entries.length === 0) return;
     let current = true;
     const stop = () => !current || !alive.current;
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       void (async () => {
         const r = await recentThoughts(books, source, loaded.current, stop);
         if (stop()) return;
@@ -363,7 +363,7 @@ export function Shelf({ source, ready, onOpen, onPick, visibility = ALWAYS_VISIB
     }, 0);
     return () => {
       current = false;
-      clearTimeout(timer);
+      window.clearTimeout(timer);
     };
   }, [entries, books, source, version, setOld]);
 

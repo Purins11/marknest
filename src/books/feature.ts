@@ -72,7 +72,7 @@ export class BookFeature {
   /** An import is under way. */
   private importing = false;
   /** Book id → the pending merge of its file (vault events come in bursts: one merge after the last). */
-  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly timers = new Map<string, number>();
   private readonly watchers: StoreWatcher[] = [];
   /** How long a book file's vault events gather before it is merged. */
   delayMs = 300;
@@ -146,7 +146,7 @@ export class BookFeature {
 
   /** The store closes (what is waiting is written first); the folder stays, to start again. */
   private async pause(): Promise<void> {
-    for (const t of this.timers.values()) clearTimeout(t);
+    for (const t of this.timers.values()) window.clearTimeout(t);
     this.timers.clear();
     const store = this.store;
     if (!store) return;
@@ -176,10 +176,10 @@ export class BookFeature {
     const id = path.slice(dir.length + 1, -'.json'.length);
     if (!id || id.includes('/')) return;
     const prev = this.timers.get(id);
-    if (prev !== undefined) clearTimeout(prev);
+    if (prev !== undefined) window.clearTimeout(prev);
     this.timers.set(
       id,
-      setTimeout(() => {
+      window.setTimeout(() => {
         this.timers.delete(id);
         if (this.store !== store) return;
         void this.ready

@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/marginalia/MarginColumn.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths; timers are the window's (window.setTimeout and the like).
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { serializeLocation } from '../../model/location';
@@ -305,7 +305,7 @@ export function MarginColumn({
    * waiting, the tabs give way to notes and the tab goes with them, so focus moves on to the thought's
    * note (its label) once it is there, instead of falling to the page body.
    */
-  const refocusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const refocusTimer = useRef<number | undefined>(undefined);
   /** closeCard is handing focus back to a dot: that focus must not open the card it just closed. */
   const refocusing = useRef(false);
   const closeCard = useCallback(() => {
@@ -323,8 +323,8 @@ export function MarginColumn({
     } finally {
       refocusing.current = false;
     }
-    clearTimeout(refocusTimer.current);
-    refocusTimer.current = setTimeout(() => {
+    window.clearTimeout(refocusTimer.current);
+    refocusTimer.current = window.setTimeout(() => {
       if (tab?.isConnected) return;
       const active = document.activeElement;
       if (active && active !== document.body) return;
@@ -332,10 +332,10 @@ export function MarginColumn({
       note?.querySelector<HTMLElement>('.margin-note-label')?.focus();
     }, 0);
   }, [host]);
-  useEffect(() => () => clearTimeout(refocusTimer.current), []);
+  useEffect(() => () => window.clearTimeout(refocusTimer.current), []);
 
   // ---- focus mode: a dot's card shows while its dot or the card is hovered or has focus ----
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const closeTimer = useRef<number | undefined>(undefined);
   /** A clicked dot: its card's editor takes the caret. Cleared once the card has focus. */
   const [dotFocusReq, setDotFocusReq] = useState<string | null>(null);
   /** Focus is inside thought `id`'s card (or in its `[[` suggestions, which float outside it). */
@@ -355,13 +355,13 @@ export function MarginColumn({
   });
   /** After DOT_CLOSE_MS, the open card closes unless its dot or the card is hovered or has focus. */
   const scheduleClose = useCallback(() => {
-    clearTimeout(closeTimer.current);
-    closeTimer.current = setTimeout(() => {
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => {
       const id = openIdRef.current;
       if (id !== null && !keepCardRef.current(id)) setOpenId(null);
     }, DOT_CLOSE_MS);
   }, []);
-  useEffect(() => () => clearTimeout(closeTimer.current), []);
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
   const onDotHover = useCallback(
     (id: string, hovering: boolean) => {
       if (!hovering) {
@@ -370,7 +370,7 @@ export function MarginColumn({
         return;
       }
       dotHover.current = id;
-      clearTimeout(closeTimer.current);
+      window.clearTimeout(closeTimer.current);
       // A card being written in stays open; hovering another dot doesn't take it away.
       setOpenId((cur) => (cur !== null && cur !== id && cardHasFocusRef.current(cur) ? cur : id));
     },
@@ -383,7 +383,7 @@ export function MarginColumn({
         return;
       }
       if (refocusing.current) return;
-      clearTimeout(closeTimer.current);
+      window.clearTimeout(closeTimer.current);
       setOpenId(id);
     },
     [scheduleClose],
@@ -476,17 +476,17 @@ export function MarginColumn({
   // A new scale (zoom, re-fit) moved every page at once: the notes jump with them.
   const [instant, setInstant] = useState(false);
   const lastScale = useRef<number | null>(null);
-  const instantTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const instantTimer = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
     if (!layout) return;
     const prev = lastScale.current;
     lastScale.current = layout.scale;
     if (prev === null || prev === layout.scale) return;
     setInstant(true);
-    clearTimeout(instantTimer.current);
-    instantTimer.current = setTimeout(() => setInstant(false), INSTANT_MS);
+    window.clearTimeout(instantTimer.current);
+    instantTimer.current = window.setTimeout(() => setInstant(false), INSTANT_MS);
   }, [layout]);
-  useEffect(() => () => clearTimeout(instantTimer.current), []);
+  useEffect(() => () => window.clearTimeout(instantTimer.current), []);
   const [hintDismissed, dismissHint] = useHintDismissed();
   /** "Add thought at reading line" has keyboard focus: it shows near the top of what is on screen (content y). */
   const [addHereTop, setAddHereTop] = useState<number | null>(null);
@@ -589,7 +589,7 @@ export function MarginColumn({
                   else tabRefs.current.delete(id);
                 }}
                 onActivate={() => {
-                  clearTimeout(closeTimer.current);
+                  window.clearTimeout(closeTimer.current);
                   setOpenId(id);
                   setDotFocusReq(id);
                 }}

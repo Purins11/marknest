@@ -48,7 +48,7 @@ export class NotebookHub {
   opened(path: string, draft: Draft): void {
     this.drafts.set(draft.thoughtId, { ...draft, path });
     this.fresh.add(draft.thoughtId);
-    setTimeout(() => {
+    window.setTimeout(() => {
       this.fresh.delete(draft.thoughtId);
       this.touch();
     }, 1600);

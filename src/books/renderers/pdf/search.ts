@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/renderers/pdf/search.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: Timers are the window's (window.setTimeout and the like).
 import type { SearchBatch, SearchHit } from '../types';
 import { normalizeWithMap } from './findQuote';
 
@@ -70,7 +70,7 @@ export async function* searchPages(
   for (const page of order) {
     if (signal?.aborted) return;
     if (++scanned % SEARCH_YIELD_EVERY === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
       if (signal?.aborted) return;
     }
     let text: string | null;

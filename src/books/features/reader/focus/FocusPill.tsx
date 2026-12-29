@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/focus/FocusPill.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: Type assertions TypeScript does not need are gone.
+// Changed for Marknest: Type assertions TypeScript does not need are gone; timers are the window's (window.setTimeout and the like).
 import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
 import type { Zoom, ZoomState } from '../../../renderers/types';
 import { CloseIcon, PlusIcon } from '../toolbar/icons';
@@ -50,17 +50,17 @@ export function FocusPill(p: FocusPillProps) {
   const [focusWithin, setFocusWithin] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const pinned = hovered || focusWithin || menuOpen;
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const timer = useRef<number | undefined>(undefined);
   const wake = useCallback(() => {
     setAwake(true);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setAwake(false), PILL_FADE_MS);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setAwake(false), PILL_FADE_MS);
   }, []);
   // Shown on arrival; the countdown starts again whenever the pill stops being held (pointer left, focus left).
   useEffect(() => {
     if (!pinned) wake();
   }, [pinned, wake]);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const { pointerArea, keyArea } = p;
   useEffect(() => {
     if (!pointerArea) return;

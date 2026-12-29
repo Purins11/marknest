@@ -20,7 +20,7 @@
 // losing focus.
 //
 // The root is passed as the element itself (callback-ref state), not a RefObject: a root that mounts
-// after the first render (EPUB's renderer, a reader shown later) still gets its listeners.
+// after the first render (EPUB's renderer, a reader shown later) still gets its listeners; timers are the window's (window.setTimeout and the like).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { wordAt, type WordHit } from './wordAt';
 
@@ -55,12 +55,12 @@ export function useAltHoverWord(root: HTMLElement | null, opts: AltHoverOptions)
   optsRef.current = opts;
 
   /** The word the pointer is on (looked up or waiting to be), and its pending timer / request. */
-  const current = useRef<{ node: Text; start: number; timer: ReturnType<typeof setTimeout> | null; ctl: AbortController | null } | null>(null);
+  const current = useRef<{ node: Text; start: number; timer: number | null; ctl: AbortController | null } | null>(null);
 
   const reset = useCallback(() => {
     const c = current.current;
     if (c) {
-      if (c.timer !== null) clearTimeout(c.timer);
+      if (c.timer !== null) window.clearTimeout(c.timer);
       c.ctl?.abort();
     }
     current.current = null;
@@ -91,7 +91,7 @@ export function useAltHoverWord(root: HTMLElement | null, opts: AltHoverOptions)
       reset();
       const mine: NonNullable<typeof current.current> = { node: hit.node, start: hit.start, timer: null, ctl: null };
       current.current = mine;
-      mine.timer = setTimeout(() => {
+      mine.timer = window.setTimeout(() => {
         mine.timer = null;
         const ctl = new AbortController();
         mine.ctl = ctl;
@@ -144,7 +144,7 @@ export function useAltHoverWord(root: HTMLElement | null, opts: AltHoverOptions)
       view.removeEventListener('blur', hide);
       if (frame !== null) view.cancelAnimationFrame(frame);
       const c = current.current;
-      if (c?.timer != null) clearTimeout(c.timer);
+      if (c?.timer != null) window.clearTimeout(c.timer);
       c?.ctl?.abort();
       current.current = null;
       setTip(null); // a root that goes away takes its tip with it

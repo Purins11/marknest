@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/shelf/ShelfView.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: Marknest's view type, title, icon and scope class.
+// Changed for Marknest: Marknest's view type, title, icon and scope class; timers are the window's (window.setTimeout and the like).
 import { CSS, VIEW } from '../../names';
 import { ItemView, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { StrictMode } from 'react';
@@ -40,7 +40,7 @@ export class ShelfView extends ItemView {
   private restored = 0;
   private ready: Promise<void> | null = null;
   /** The first render waits a tick, so a state restored right after onOpen is the one it starts from (one mount). */
-  private firstRender: ReturnType<typeof setTimeout> | null = null;
+  private firstRender: number | null = null;
   private readonly showListeners = new Set<() => void>();
   /** On screen: the active leaf, or (in Obsidian) a leaf whose container is shown, as a tab beside another. */
   private readonly visibility: ShelfVisibility = {
@@ -102,7 +102,7 @@ export class ShelfView extends ItemView {
     // A tab switch or a layout change may bring the shelf on screen: a refresh it postponed runs then.
     this.registerEvent(this.app.workspace.on('active-leaf-change', announce));
     this.registerEvent(this.app.workspace.on('layout-change', announce));
-    this.firstRender = setTimeout(() => {
+    this.firstRender = window.setTimeout(() => {
       this.firstRender = null;
       this.render();
     }, 0);
@@ -130,7 +130,7 @@ export class ShelfView extends ItemView {
   }
 
   async onClose(): Promise<void> {
-    if (this.firstRender !== null) clearTimeout(this.firstRender);
+    if (this.firstRender !== null) window.clearTimeout(this.firstRender);
     this.firstRender = null;
     this.root?.unmount();
     this.root = null;

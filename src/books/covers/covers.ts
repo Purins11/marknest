@@ -6,7 +6,7 @@
 // shown as a vault image, and the cover is automatic while it isn't there; another device's choice is taken
 // (adopt), a cover chosen from a moved image follows it (moved), changed images redraw the cards (imagesChanged);
 // the sweep leaves the data folder's pictures alone; pasted pictures can be written through the vault (pictures);
-// the log names.
+// the log names; timers are the window's (window.setTimeout and the like).
 import type { ShelfEntry } from '../store/bookStore';
 import { under } from '../store/booksFolder';
 import { sameCover } from './coverRecords';
@@ -103,7 +103,7 @@ export class CoverManager {
   private queue: string[] = [];
   private queued = new Set<string>();
   private running: Promise<void> | null = null;
-  private timer: ReturnType<typeof setTimeout> | null = null;
+  private timer: number | null = null;
   /** `bookId fingerprint` pairs whose page 1 could not be drawn this session: not tried again. */
   private failed = new Set<string>();
   /** Book id → how many times its thumbnail was rewritten this session (so a rewritten file is not shown from cache). */
@@ -176,13 +176,13 @@ export class CoverManager {
   async idle(): Promise<void> {
     while (this.running || this.timer !== null) {
       if (this.running) await this.running;
-      else await new Promise((r) => setTimeout(r, this.delayMs + 1));
+      else await new Promise((r) => window.setTimeout(r, this.delayMs + 1));
     }
   }
 
   private kick(): void {
     if (this.running || this.timer !== null || this.queue.length === 0 || this.disposed) return;
-    this.timer = setTimeout(() => {
+    this.timer = window.setTimeout(() => {
       this.timer = null;
       this.running = this.drain().finally(() => {
         this.running = null;
@@ -201,7 +201,7 @@ export class CoverManager {
       } finally {
         this.queued.delete(bookId);
       }
-      if (this.queue.length && !this.disposed) await new Promise((r) => setTimeout(r, this.gapMs));
+      if (this.queue.length && !this.disposed) await new Promise((r) => window.setTimeout(r, this.gapMs));
     }
   }
 
@@ -357,7 +357,7 @@ export class CoverManager {
   /** No more jobs (the plugin is unloading); a job in flight stops before it writes. */
   dispose(): void {
     this.disposed = true;
-    if (this.timer !== null) clearTimeout(this.timer);
+    if (this.timer !== null) window.clearTimeout(this.timer);
     this.timer = null;
     this.queue = [];
     this.queued.clear();

@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/useNewThoughts.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths; timers are the window's (window.setTimeout and the like).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Annotation, Location, Thought } from '../../model/types';
 import * as bodySaves from '../notebook/bodySaves';
@@ -124,7 +124,7 @@ export function useNewThoughts({
   const [removing, setRemoving] = useState<ReadonlySet<string>>(() => new Set());
   const removals = useRef(0);
   const alive = useRef(true);
-  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const timers = useRef(new Set<number>());
   const windowWaits = useRef(new Set<() => void>());
   /** The press in progress (or the one just released, until the checks it held back have run). */
   const press = useRef<Press | null>(null);
@@ -138,7 +138,7 @@ export function useNewThoughts({
     const waits = windowWaits.current;
     return () => {
       alive.current = false;
-      pending.forEach((t) => clearTimeout(t));
+      pending.forEach((t) => window.clearTimeout(t));
       pending.clear();
       waits.forEach((undo) => undo());
       waits.clear();
@@ -146,7 +146,7 @@ export function useNewThoughts({
   }, []);
 
   const later = useCallback((fn: () => void) => {
-    const t = setTimeout(() => {
+    const t = window.setTimeout(() => {
       timers.current.delete(t);
       fn();
     }, 0);
@@ -336,8 +336,8 @@ export function useNewThoughts({
       return;
     }
     if (isHeld) return;
-    const t = setTimeout(() => setRemoved((r) => (r?.key === removedKey ? null : r)), UNDO_MS);
-    return () => clearTimeout(t);
+    const t = window.setTimeout(() => setRemoved((r) => (r?.key === removedKey ? null : r)), UNDO_MS);
+    return () => window.clearTimeout(t);
   }, [removedKey, isHeld]);
   const dismissRemoved = useCallback(() => setRemoved(null), []);
   /** The toast is hovered or holds focus (`on`), or no longer: its timer waits meanwhile. */

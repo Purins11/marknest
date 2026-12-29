@@ -19,8 +19,8 @@ export function useUndoToast<T>(ms = UNDO_MS) {
       return;
     }
     if (isHeld) return;
-    const t = setTimeout(() => setEntry((e) => (e?.key === key ? null : e)), ms);
-    return () => clearTimeout(t);
+    const t = window.setTimeout(() => setEntry((e) => (e?.key === key ? null : e)), ms);
+    return () => window.clearTimeout(t);
   }, [key, isHeld, ms]);
   const show = useCallback((value: T) => setEntry((e) => ({ key: (e?.key ?? 0) + 1, value })), []);
   const dismiss = useCallback(() => setEntry(null), []);

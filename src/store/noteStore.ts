@@ -18,7 +18,7 @@ interface NoteState {
   /** Changes made here and not written yet, by id. */
   pending: Map<string, StoredRecord>;
   loaded: Promise<void> | null;
-  timer: ReturnType<typeof setTimeout> | null;
+  timer: number | null;
   writing: Promise<void> | null;
   /** A git conflict that holds the note's own text was found: nothing is written until it's gone. */
   blocked: boolean;
@@ -121,8 +121,8 @@ export class NoteStore {
 
   private schedule(path: string): void {
     const s = this.state(path);
-    if (s.timer) clearTimeout(s.timer);
-    s.timer = setTimeout(() => {
+    if (s.timer) window.clearTimeout(s.timer);
+    s.timer = window.setTimeout(() => {
       s.timer = null;
       void this.flush(path);
     }, WRITE_DELAY_MS);
@@ -132,7 +132,7 @@ export class NoteStore {
   async flush(path: string): Promise<void> {
     const s = this.state(path);
     if (s.timer) {
-      clearTimeout(s.timer);
+      window.clearTimeout(s.timer);
       s.timer = null;
     }
     while (s.writing) await s.writing;

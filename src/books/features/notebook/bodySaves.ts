@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/bodySaves.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths; timers are the window's (window.setTimeout and the like).
 import { backend } from '../../lib/backend';
 import type { Thought } from '../../model/types';
 import { register } from './editorRegistry';
@@ -51,7 +51,7 @@ const savedListeners = new Set<(t: Thought) => void>();
 const changeListeners = new Set<() => void>();
 const notifyChange = () => changeListeners.forEach((l) => l());
 
-let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryTimer: number | null = null;
 let retryDelay = RETRY_BASE_MS;
 /** Set by stopRetries() (the Obsidian plugin unloading); the desktop app never sets it. */
 let stopped = false;
@@ -59,7 +59,7 @@ let stopped = false;
 function scheduleRetry() {
   if (stopped || retryTimer || failed.size === 0) return;
   const delay = retryDelay;
-  retryTimer = setTimeout(() => {
+  retryTimer = window.setTimeout(() => {
     retryTimer = null;
     retryDelay = Math.min(delay * 2, RETRY_MAX_MS);
     void retryFailed();
@@ -70,7 +70,7 @@ function scheduleRetry() {
 function retriesDone() {
   if (failed.size > 0) return;
   retryDelay = RETRY_BASE_MS;
-  if (retryTimer) clearTimeout(retryTimer);
+  if (retryTimer) window.clearTimeout(retryTimer);
   retryTimer = null;
 }
 
@@ -213,7 +213,7 @@ export function subscribe(listener: () => void): () => void {
  */
 export function stopRetries() {
   stopped = true;
-  if (retryTimer) clearTimeout(retryTimer);
+  if (retryTimer) window.clearTimeout(retryTimer);
   retryTimer = null;
   retryDelay = RETRY_BASE_MS;
 }
@@ -241,7 +241,7 @@ export function resetBodySavesForTests() {
   failed.clear();
   epochs.clear();
   savedEpochs.clear();
-  if (retryTimer) clearTimeout(retryTimer);
+  if (retryTimer) window.clearTimeout(retryTimer);
   retryTimer = null;
   retryDelay = RETRY_BASE_MS;
   stopped = false;

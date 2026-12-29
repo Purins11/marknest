@@ -4,7 +4,7 @@
 // Changed for Marknest: import paths, the text shown when a change can't be saved, the log names, the index key of a missing book,
 // parseIndex, parseBookFile, localDay and ORPHAN exported (for the import from Readside), and a swept book whose PDF or EPUB
 // is still at its path not reported (another device's book: the index is each device's own), and onChange says whether a change
-// came from the book's file on disk (the book notes wait longer for another device's); flush waits on promises only; type assertions TypeScript does not need are gone.
+// came from the book's file on disk (the book notes wait longer for another device's); flush waits on promises only; type assertions TypeScript does not need are gone; timers are the window's (window.setTimeout and the like).
 import { parseLocation, spotOf } from '../model/location';
 import { displayTitle } from '../model/titles';
 import type { BookEntry } from '../model/types';
@@ -183,7 +183,7 @@ interface Slot {
   /** JSON of the last successful write: what is on disk. */
   persisted: string;
   batch: Pending[];
-  timer: ReturnType<typeof setTimeout> | null;
+  timer: number | null;
   writing: Promise<void> | null;
 }
 
@@ -324,9 +324,9 @@ export class BookStore {
   private readonly summaryDelayMs: number;
   /** Book id → the summary update waiting to go into the index (through the index ops, in one write). */
   private pendingSummaries = new Map<string, SummaryUpdate>();
-  private summaryTimer: ReturnType<typeof setTimeout> | null = null;
+  private summaryTimer: number | null = null;
   /** The long timer of summaries that only moved the reading position (POSITION_SUMMARY_MS). */
-  private positionTimer: ReturnType<typeof setTimeout> | null = null;
+  private positionTimer: number | null = null;
   private readonly positionSummaryMs: number;
   /** The last index write failed: the next summary pass writes even when nothing changed in memory. */
   private indexUnsaved = false;
@@ -1064,7 +1064,7 @@ export class BookStore {
         const slot = this.slots.get(id);
         if (!slot) return Promise.resolve();
         if (slot.timer) {
-          clearTimeout(slot.timer);
+          window.clearTimeout(slot.timer);
           slot.timer = null;
         }
         return slot.batch.length || slot.writing ? this.drain(id, slot) : Promise.resolve();
@@ -1084,7 +1084,7 @@ export class BookStore {
   close(): void {
     this.closed = true;
     // Nothing more goes into the index (the flush before this wrote what was waiting).
-    for (const t of [this.summaryTimer, this.positionTimer]) if (t !== null) clearTimeout(t);
+    for (const t of [this.summaryTimer, this.positionTimer]) if (t !== null) window.clearTimeout(t);
     this.summaryTimer = null;
     this.positionTimer = null;
   }
@@ -1161,7 +1161,7 @@ export class BookStore {
 
   private schedule(bookId: string, slot: Slot): void {
     if (slot.timer || slot.writing) return; // a write in flight picks the batch up when it finishes
-    slot.timer = setTimeout(() => {
+    slot.timer = window.setTimeout(() => {
       slot.timer = null;
       void this.drain(bookId, slot);
     }, this.coalesceMs);
@@ -1254,9 +1254,9 @@ export class BookStore {
     const merged = { file: u.file ?? prev?.file, pageCount: u.pageCount ?? prev?.pageCount };
     this.pendingSummaries.set(bookId, merged);
     if (this.structural(bookId, u)) {
-      if (this.summaryTimer === null) this.summaryTimer = setTimeout(() => this.kickSummaries(), this.summaryDelayMs);
+      if (this.summaryTimer === null) this.summaryTimer = window.setTimeout(() => this.kickSummaries(), this.summaryDelayMs);
     } else if (this.positionTimer === null) {
-      this.positionTimer = setTimeout(() => this.kickSummaries(), this.positionSummaryMs);
+      this.positionTimer = window.setTimeout(() => this.kickSummaries(), this.positionSummaryMs);
     }
   }
 
@@ -1280,7 +1280,7 @@ export class BookStore {
 
   /** The waiting summary updates, as one index operation (serialised with the others), one index write. */
   private kickSummaries(): void {
-    for (const t of [this.summaryTimer, this.positionTimer]) if (t !== null) clearTimeout(t);
+    for (const t of [this.summaryTimer, this.positionTimer]) if (t !== null) window.clearTimeout(t);
     this.summaryTimer = null;
     this.positionTimer = null;
     if (this.closed || this.pendingSummaries.size === 0) return;
@@ -1303,7 +1303,7 @@ export class BookStore {
       this.pendingSummaries.set(bookId, { file: later?.file ?? u.file, pageCount: later?.pageCount ?? u.pageCount });
     }
     if (this.positionTimer === null && this.summaryTimer === null) {
-      this.positionTimer = setTimeout(() => this.kickSummaries(), this.positionSummaryMs);
+      this.positionTimer = window.setTimeout(() => this.kickSummaries(), this.positionSummaryMs);
     }
   }
 

@@ -2,7 +2,7 @@
 // at commit 51f9634: src/features/marginalia/MarginNote.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: pressing a button in the note's bar doesn't focus the note yet (the click does),
-// so the note doesn't move to its line under the pointer before the click lands; type assertions TypeScript does not need are gone.
+// so the note doesn't move to its line under the pointer before the click lands; type assertions TypeScript does not need are gone; timers are the window's (window.setTimeout and the like).
 import {
   useContext,
   useEffect,
@@ -149,8 +149,8 @@ export function MarginNote({
   // no blur to clear it).
   useEffect(() => {
     if (!wantFocus || owner.editable) return;
-    const t = setTimeout(() => setWantFocus(false), WANT_FOCUS_MS);
-    return () => clearTimeout(t);
+    const t = window.setTimeout(() => setWantFocus(false), WANT_FOCUS_MS);
+    return () => window.clearTimeout(t);
   }, [wantFocus, owner.editable]);
 
   // Asked to focus while the notebook still holds the editor: focus the preview (the notebook's editor

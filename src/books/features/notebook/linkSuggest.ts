@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/linkSuggest.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: Timers are the window's (window.setTimeout and the like).
 import { Prec, StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state';
 import { EditorView, keymap, showTooltip, tooltips, type Tooltip, type TooltipView } from '@codemirror/view';
 import { createContext } from 'react';
@@ -267,7 +267,7 @@ export function linkSuggestions(source: () => LinkSuggestSource | null, parent?:
       // The composition's last text arrives tagged as compose, which keeps the old list: once it has ended
       // (and no new one began), the list is worked out for what is there now.
       compositionend: (_e, view) => {
-        setTimeout(() => {
+        window.setTimeout(() => {
           if (!view.composing) view.dispatch({ effects: refresh.of(null) });
         });
       },

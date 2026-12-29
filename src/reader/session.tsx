@@ -245,7 +245,7 @@ export class ReadingSession {
     for (const c of this.cleanups) c();
     this.mutations.disconnect();
     this.resizes.disconnect();
-    if (this.frame) cancelAnimationFrame(this.frame);
+    if (this.frame) window.cancelAnimationFrame(this.frame);
     this.react.unmount();
     this.ui.remove();
     this.layer.remove();
@@ -299,7 +299,7 @@ export class ReadingSession {
   /** Paints on the next frame (once, however many changes come before it). */
   schedule(): void {
     if (this.frame) return;
-    this.frame = requestAnimationFrame(() => {
+    this.frame = window.requestAnimationFrame(() => {
       this.frame = 0;
       this.paint();
     });
@@ -576,7 +576,7 @@ export class ReadingSession {
       const t = this.thoughts().find((x) => x.id === id);
       if (t?.on && this.painted.has(t.on)) this.flashId = t.on;
       this.schedule();
-      setTimeout(() => {
+      window.setTimeout(() => {
         this.flashId = null;
         this.schedule();
       }, 1600);
@@ -590,7 +590,7 @@ export class ReadingSession {
     }
     // Off screen: Obsidian brings the section into the page first.
     if (b) this.view.scrollToSection?.(b.el);
-    setTimeout(() => {
+    window.setTimeout(() => {
       const again = this.lastBlocks[at.block];
       if (again?.el.isConnected) {
         const r = this.lineAt(again, at.start) ?? again.el.getBoundingClientRect();
@@ -668,7 +668,7 @@ export class ReadingSession {
     const p = this.state.popover;
     const c = this.state.card;
     if (!p && !c) return;
-    requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
       if (p && this.state.popover === p) {
         const rect = p.kind === 'new' ? selectionRect(p.range) : this.boxRect(p.id);
         if (rect) this.setUi({ ...this.state, popover: { ...p, rect } });
@@ -712,7 +712,7 @@ export class ReadingSession {
     const now = nowIso();
     const plan = planHighlight(spots, this.locate(blocks));
     const partsOf = (ss: readonly Spot[]) => unionSpots(ss).map((s) => partIn(blocks, s));
-    setTimeout(() => this.schedule(), FRESH_MS + 50);
+    window.setTimeout(() => this.schedule(), FRESH_MS + 50);
     if (plan.kind === 'create') {
       const h: Highlight = { id: newId(), type: 'highlight', color: change.color ?? 'yellow', parts: partsOf(spots), note: change.note ?? null, createdAt: now, updatedAt: now };
       this.fresh.set(h.id, Date.now());

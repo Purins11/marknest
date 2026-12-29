@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/search/useSearch.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and the log name.
+// Changed for Marknest: import paths, and the log name; timers are the window's (window.setTimeout and the like).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { pdfLocation, startLocation, withSpot } from '../../../model/location';
 import type { Location } from '../../../model/types';
@@ -62,7 +62,7 @@ export function useSearch(deps: SearchDeps) {
     if (!q) return;
     const ac = new AbortController();
     const start = () => {
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       if (pending.current === start) pending.current = null;
       void (async () => {
         const d = depsRef.current;
@@ -102,10 +102,10 @@ export function useSearch(deps: SearchDeps) {
         if (!ac.signal.aborted) setRun((r) => ({ ...r, done: true }));
       })();
     };
-    const timer = setTimeout(start, SEARCH_DEBOUNCE_MS);
+    const timer = window.setTimeout(start, SEARCH_DEBOUNCE_MS);
     pending.current = start;
     return () => {
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       if (pending.current === start) pending.current = null;
       ac.abort();
     };

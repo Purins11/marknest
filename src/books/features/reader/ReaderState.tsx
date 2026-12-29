@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/ReaderState.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: Timers are the window's (window.setTimeout and the like).
 import { useEffect, useState } from 'react';
 import type { OpenError } from './openError';
 
@@ -20,8 +20,8 @@ export function useShownAfter(on: boolean, ms: number): boolean {
       return;
     }
     if (ms <= 0) return;
-    const t = setTimeout(() => setShown(true), ms);
-    return () => clearTimeout(t);
+    const t = window.setTimeout(() => setShown(true), ms);
+    return () => window.clearTimeout(t);
   }, [on, ms]);
   return on && (ms <= 0 || shown);
 }

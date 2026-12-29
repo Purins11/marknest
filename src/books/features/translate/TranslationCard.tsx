@@ -9,7 +9,7 @@
 // Keyboard: focus moves into the card when it opens and to each state's main control (Download,
 // Cancel, the translation, Retry); Esc closes it (the reader puts focus back on the page); ⌘C with
 // nothing selected copies the translation; More ▾ is a menu (arrows, Home/End, a letter jumps, Esc
-// closes just the menu).
+// closes just the menu); timers are the window's (window.setTimeout and the like).
 import {
   useCallback,
   useEffect,
@@ -143,8 +143,8 @@ export function TranslationCard({ rect, host, text, context, onSaveThought, onCl
   }, [state]);
   useEffect(() => {
     if (!copied) return;
-    const id = setTimeout(() => setCopied(null), COPIED_MS);
-    return () => clearTimeout(id);
+    const id = window.setTimeout(() => setCopied(null), COPIED_MS);
+    return () => window.clearTimeout(id);
   }, [copied]);
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {

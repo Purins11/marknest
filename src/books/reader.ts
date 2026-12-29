@@ -9,7 +9,7 @@
 // (Google, as for notes: no downloads); the book notes through notes/bookNotes.ts, with the pictures of PDF boxes,
 // which the reader's list shows too; the shelf and covers in shelf/bookShelf.ts, which loads pdf.js and reads books
 // through the reader (loadPdf, readBytes), and which the reader's Shelf button opens; a box's picture can be
-// copied; Marknest in what the user reads; Readside's links open in Marknest while Readside is off (readsideLinks.ts); type assertions TypeScript does not need are gone.
+// copied; Marknest in what the user reads; Readside's links open in Marknest while Readside is off (readsideLinks.ts); type assertions TypeScript does not need are gone; timers are the window's (window.setTimeout and the like).
 import {
   FileView,
   loadPdfJs,
@@ -90,12 +90,12 @@ type HandoffWindow = Window & { [UNLOADING_KEY]?: Promise<void> };
 
 /** Resolves when `p` settles or after `ms`, whichever comes first. */
 async function settledOrTimeout(p: Promise<unknown>, ms: number, onTimeout?: () => void): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<void>((r) => (timer = setTimeout(() => (onTimeout?.(), r()), ms)));
+  let timer: number | undefined;
+  const timeout = new Promise<void>((r) => (timer = window.setTimeout(() => (onTimeout?.(), r()), ms)));
   try {
     await Promise.race([p.then(() => undefined, () => undefined), timeout]);
   } finally {
-    clearTimeout(timer);
+    window.clearTimeout(timer);
   }
 }
 
@@ -710,7 +710,7 @@ export class BookReader implements StoreWatcher {
     // and a click in the explorer activates the leaf only afterwards), so the leaf is found by the state
     // Obsidian is opening, and looked for again for a moment.
     for (const wait of TAKE_OVER_RETRY_MS) {
-      if (wait) await new Promise((r) => setTimeout(r, wait));
+      if (wait) await new Promise((r) => window.setTimeout(r, wait));
       if (!this.wantsPdfs() || !this.mayTakeOver()) return;
       const leaf = this.pdfLeafFor(file.path);
       if (!leaf) continue;

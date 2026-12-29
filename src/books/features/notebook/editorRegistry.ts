@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/editorRegistry.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: Timers are the window's (window.setTimeout and the like).
 /**
  * Flush functions of everything holding unsaved thought text: each live ThoughtEditor, plus
  * useThoughts for saves that failed. Quit, window close and page hide call `flushAll` so text
@@ -37,5 +37,5 @@ export const FLUSH_TIMEOUT_MS = 1500;
 
 /** flushAll, but resolves after FLUSH_TIMEOUT_MS at the latest. */
 export function flushAllBounded(): Promise<void> {
-  return Promise.race([flushAll(), new Promise<void>((r) => setTimeout(r, FLUSH_TIMEOUT_MS))]);
+  return Promise.race([flushAll(), new Promise<void>((r) => window.setTimeout(r, FLUSH_TIMEOUT_MS))]);
 }

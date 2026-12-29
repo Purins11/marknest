@@ -364,7 +364,7 @@ export default class MarknestPlugin extends Plugin {
     if (Platform.isMobile) this.app.workspace.rightSplit.collapse();
     for (const [leaf, x] of this.sessions) if (x === s) this.app.workspace.setActiveLeaf(leaf, { focus: !Platform.isMobile });
     // After the drawer has closed (the text's size is final).
-    setTimeout(() => s.reveal(id), Platform.isMobile ? 250 : 0);
+    window.setTimeout(() => s.reveal(id), Platform.isMobile ? 250 : 0);
   }
 
   /** Esc in the notebook: the keyboard back to the note. */
@@ -418,7 +418,7 @@ export default class MarknestPlugin extends Plugin {
         // A note that can't be read is left as it is.
       }
       // Let the app breathe between batches (a phone with a large vault).
-      if (i % 50 === 49) await new Promise((r) => setTimeout(r, 0));
+      if (i % 50 === 49) await new Promise((r) => window.setTimeout(r, 0));
     }
     if (report || repaired) new Notice(repaired ? `Marknest repaired ${repaired} note${repaired === 1 ? '' : 's'} left with git conflicts in their highlights.` : 'Marknest found no git conflicts in highlights.');
   }

@@ -46,7 +46,7 @@ export class BookShelf implements StoreWatcher {
   /** Books whose saved choice was looked at since the store started (a book seen later is looked at then). */
   private readonly checked = new Set<string>();
   /** Record path → its pending read (Obsidian Sync writes in bursts: one read after the last). */
-  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly timers = new Map<string, number>();
   /** How long a record's vault events gather before it is read. */
   delayMs = 300;
   /** The thumbnails' delay (tests set it to 0). */
@@ -178,7 +178,7 @@ export class BookShelf implements StoreWatcher {
   }
 
   closed(): void {
-    for (const t of this.timers.values()) clearTimeout(t);
+    for (const t of this.timers.values()) window.clearTimeout(t);
     this.timers.clear();
     this.stopIndex?.();
     this.stopIndex = null;
@@ -231,10 +231,10 @@ export class BookShelf implements StoreWatcher {
   /** `run` once `path`'s vault events have stopped for delayMs. */
   private soon(path: string, run: () => void): void {
     const prev = this.timers.get(path);
-    if (prev !== undefined) clearTimeout(prev);
+    if (prev !== undefined) window.clearTimeout(prev);
     this.timers.set(
       path,
-      setTimeout(() => {
+      window.setTimeout(() => {
         this.timers.delete(path);
         run();
       }, this.delayMs),

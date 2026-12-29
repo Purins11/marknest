@@ -170,8 +170,8 @@ function useFocusScroll(focus: boolean, focusSeq: number) {
     if (!focus) return;
     ref.current?.scrollIntoView?.({ block: 'nearest' });
     setPulse(true);
-    const t = setTimeout(() => setPulse(false), 1600);
-    return () => clearTimeout(t);
+    const t = window.setTimeout(() => setPulse(false), 1600);
+    return () => window.clearTimeout(t);
   }, [focus, focusSeq]);
   return { ref, pulse };
 }
@@ -304,7 +304,7 @@ function ThoughtEditor({
   useEffect(() => {
     if (!autoFocus) return;
     setEditing(true);
-    requestAnimationFrame(() => area.current?.focus());
+    window.requestAnimationFrame(() => area.current?.focus());
   }, [autoFocus, focusSeq]);
 
   useLayoutEffect(() => {
@@ -334,13 +334,13 @@ function ThoughtEditor({
           // A link in the thought is followed, not edited.
           if (e.target instanceof Element && e.target.closest('a')) return;
           setEditing(true);
-          requestAnimationFrame(() => area.current?.focus());
+          window.requestAnimationFrame(() => area.current?.focus());
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
             setEditing(true);
-            requestAnimationFrame(() => area.current?.focus());
+            window.requestAnimationFrame(() => area.current?.focus());
           }
         }}
       />

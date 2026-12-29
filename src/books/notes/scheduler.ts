@@ -2,7 +2,7 @@
 // at commit 51f9634: obsidian/src/mirror/scheduler.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: the names (NOTE_DELAY_MS, NoteScheduler), and a change synced from another device waits
-// longer (NOTE_SYNCED_DELAY_MS) without putting off a write that a change made here is waiting for.
+// longer (NOTE_SYNCED_DELAY_MS) without putting off a write that a change made here is waiting for; timers are the window's (window.setTimeout and the like).
 /** A change made here: the book's note is written this long after the last one. */
 export const NOTE_DELAY_MS = 1500;
 /**
@@ -17,7 +17,7 @@ export class NoteScheduler {
   /** The waits (NOTE_DELAY_MS, NOTE_SYNCED_DELAY_MS); tests shorten them. */
   delayMs: number;
   syncedDelayMs: number;
-  private timers = new Map<string, { timer: ReturnType<typeof setTimeout>; synced: boolean }>();
+  private timers = new Map<string, { timer: number; synced: boolean }>();
   private running = new Map<string, Promise<void>>();
 
   /** `run(bookId, synced)`: `synced` when only changes from another device were waiting. */
@@ -35,8 +35,8 @@ export class NoteScheduler {
   touch(bookId: string, synced = false): void {
     const t = this.timers.get(bookId);
     if (synced && t && !t.synced) return;
-    if (t) clearTimeout(t.timer);
-    const timer = setTimeout(() => void this.flush(bookId), synced ? this.syncedDelayMs : this.delayMs);
+    if (t) window.clearTimeout(t.timer);
+    const timer = window.setTimeout(() => void this.flush(bookId), synced ? this.syncedDelayMs : this.delayMs);
     this.timers.set(bookId, { timer, synced });
   }
 
@@ -48,7 +48,7 @@ export class NoteScheduler {
   /** Writes the book's note now (view close), whether or not a change is pending. */
   flush(bookId: string): Promise<void> {
     const t = this.timers.get(bookId);
-    if (t) clearTimeout(t.timer);
+    if (t) window.clearTimeout(t.timer);
     this.timers.delete(bookId);
     const synced = t?.synced ?? false;
     const next = (this.running.get(bookId) ?? Promise.resolve())
@@ -69,7 +69,7 @@ export class NoteScheduler {
 
   /** Cancels the pending writes; writes in flight finish. */
   dispose(): void {
-    for (const t of this.timers.values()) clearTimeout(t.timer);
+    for (const t of this.timers.values()) window.clearTimeout(t.timer);
     this.timers.clear();
   }
 

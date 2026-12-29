@@ -2,7 +2,7 @@
 // at commit 51f9634: src/features/reader/ReaderView.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, the container name in a comment, the notebook's back button (onBack), a PDF box's Copy image and Copy text (copied right after boxing, with copyBoxOnDraw),
-// no page menu on a touch long-press (the selection and its handles come first), and Copy quote with link under the popover's …; a reload of the thoughts is let run on its own (void).
+// no page menu on a touch long-press (the selection and its handles come first), and Copy quote with link under the popover's …; a reload of the thoughts is let run on its own (void); timers are the window's (window.setTimeout and the like).
 import { backend } from '../../lib/backend';
 import { buildMarginUrl, parseMarginUrl } from '../../lib/deeplink';
 import { ariaKeys, isEditable, keyText, modKey, type ReaderCommand, shortcutKey } from '../../lib/keys';
@@ -515,8 +515,8 @@ export function ReaderView({
   useEffect(() => {
     if (marginFocusId === null || requestInMargin) return;
     const id = marginFocusId;
-    const t = setTimeout(() => setMarginFocusId((cur) => (cur === id ? null : cur)), MARGIN_FOCUS_MS);
-    return () => clearTimeout(t);
+    const t = window.setTimeout(() => setMarginFocusId((cur) => (cur === id ? null : cur)), MARGIN_FOCUS_MS);
+    return () => window.clearTimeout(t);
   }, [marginFocusId, requestInMargin]);
 
   /**
@@ -658,8 +658,8 @@ export function ReaderView({
   // Transient confirmation such as "Link copied".
   useEffect(() => {
     if (!notice) return;
-    const t = setTimeout(() => setNotice(null), NOTICE_MS);
-    return () => clearTimeout(t);
+    const t = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(t);
   }, [notice]);
 
   const selected = popover?.mode === 'existing' ? items.find((a) => a.id === popover.annotationId) : undefined;

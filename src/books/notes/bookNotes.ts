@@ -5,7 +5,7 @@
 // at a view's close, at quit and at unload, and the settings' changes) as a class of its own that watches the store as the
 // reader does. A change synced from another device waits longer (and, for a PDF, for that device's box pictures); a book
 // without highlights or thoughts gets a note only when it is asked for; this device's box pictures are tidied after a
-// note is written, at start and when a box's grace period is over (boxImages.ts); they move with the notes folder.
+// note is written, at start and when a box's grace period is over (boxImages.ts); they move with the notes folder; timers are the window's (window.setTimeout and the like).
 import { TFile, type App, type Plugin, type TAbstractFile } from 'obsidian';
 import { BoxImages, boxImagesFolder, ensureFolders, type BoxImage, type BoxImageStorage } from '../boxImages/boxImages';
 import { renderBoxes } from '../boxImages/render';
@@ -57,12 +57,12 @@ export interface BookNotesDeps {
 
 /** Resolves when `p` settles or after `ms`, whichever comes first. */
 async function settledOrTimeout(p: Promise<unknown>, ms: number): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<void>((r) => (timer = setTimeout(r, ms)));
+  let timer: number | undefined;
+  const timeout = new Promise<void>((r) => (timer = window.setTimeout(r, ms)));
   try {
     await Promise.race([p.then(() => undefined, () => undefined), timeout]);
   } finally {
-    clearTimeout(timer);
+    window.clearTimeout(timer);
   }
 }
 
@@ -94,8 +94,8 @@ export class BookNotes implements StoreWatcher {
   /** Book id → how many times its note has waited for another device's box pictures. */
   private readonly pictureWaits = new Map<string, number>();
   /** The tidying at start, and each book's next look at pictures in their grace period. */
-  private firstSweep: ReturnType<typeof setTimeout> | null = null;
-  private readonly sweeps = new Map<string, ReturnType<typeof setTimeout>>();
+  private firstSweep: number | null = null;
+  private readonly sweeps = new Map<string, number>();
   private stopRecovery: (() => void) | null = null;
 
   constructor(private readonly deps: BookNotesDeps) {
@@ -156,7 +156,7 @@ export class BookNotes implements StoreWatcher {
     // A book the store repaired as it loaded keeps every picture this session.
     this.stopRecovery = store.onRecovery((e) => this.pictures.noteRecovery(e));
     // Pictures whose box went in an earlier session: once the vault has settled (links indexed, a sync caught up).
-    this.firstSweep = setTimeout(() => {
+    this.firstSweep = window.setTimeout(() => {
       this.firstSweep = null;
       void this.sweepAll();
     }, this.boxSweepDelayMs);
@@ -172,9 +172,9 @@ export class BookNotes implements StoreWatcher {
     this.stopChanges = null;
     this.stopRecovery?.();
     this.stopRecovery = null;
-    if (this.firstSweep !== null) clearTimeout(this.firstSweep);
+    if (this.firstSweep !== null) window.clearTimeout(this.firstSweep);
     this.firstSweep = null;
-    for (const timer of this.sweeps.values()) clearTimeout(timer);
+    for (const timer of this.sweeps.values()) window.clearTimeout(timer);
     this.sweeps.clear();
     this.pictureWaits.clear();
     this.scheduler.dispose();
@@ -305,9 +305,9 @@ export class BookNotes implements StoreWatcher {
     const next = await this.pictures.sweep(bookId, f, notePathNow);
     if (next === null) return;
     const old = this.sweeps.get(bookId);
-    if (old !== undefined) clearTimeout(old);
+    if (old !== undefined) window.clearTimeout(old);
     const now = (this.deps.boxClock?.() ?? new Date()).getTime();
-    const timer = setTimeout(
+    const timer = window.setTimeout(
       () => {
         this.sweeps.delete(bookId);
         void this.sweepBook(bookId).catch((e) => console.warn('marknest: could not tidy the box pictures', e));

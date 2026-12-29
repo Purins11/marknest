@@ -102,8 +102,8 @@ export function TranslationCard({ rect, host, text, onSave, onClose }: Translati
   }, [state]);
   useEffect(() => {
     if (!copied) return;
-    const t = setTimeout(() => setCopied(null), COPIED_MS);
-    return () => clearTimeout(t);
+    const t = window.setTimeout(() => setCopied(null), COPIED_MS);
+    return () => window.clearTimeout(t);
   }, [copied]);
 
   // ---- keyboard ----

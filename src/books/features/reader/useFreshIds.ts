@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/useFreshIds.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: Timers are the window's (window.setTimeout and the like).
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** How long something just created counts as new: its arrival motion (≤ 500 ms) has played by then. */
@@ -10,18 +10,18 @@ export const FRESH_MS = 1500;
 /** Ids created moments ago (thoughts, highlights), for their arrival motion; each expires on its own. */
 export function useFreshIds(): [ReadonlySet<string>, (id: string) => void] {
   const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const timers = useRef(new Map<string, number>());
   useEffect(() => {
     const pending = timers.current;
     return () => {
-      pending.forEach((t) => clearTimeout(t));
+      pending.forEach((t) => window.clearTimeout(t));
       pending.clear();
     };
   }, []);
   const mark = useCallback((id: string) => {
     setFresh((s) => (s.has(id) ? s : new Set(s).add(id)));
-    clearTimeout(timers.current.get(id)); // re-marked: the first timer must not expire it early
-    const t = setTimeout(() => {
+    window.clearTimeout(timers.current.get(id)); // re-marked: the first timer must not expire it early
+    const t = window.setTimeout(() => {
       timers.current.delete(id);
       setFresh((s) => {
         if (!s.has(id)) return s;

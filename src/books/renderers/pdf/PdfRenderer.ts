@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/renderers/pdf/PdfRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and a box's picture for Copy image (boxPicture).
+// Changed for Marknest: import paths, and a box's picture for Copy image (boxPicture); timers are the window's (window.setTimeout and the like).
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask, TextLayer } from 'pdfjs-dist';
 import { pdfjs, pdfjsDocOptions } from './pdfjsProvider';
 import { drawBox } from '../../boxImages/render';
@@ -129,7 +129,7 @@ export class PdfRenderer implements RendererAdapter {
   private loading: PDFDocumentLoadingTask | null = null;
   private closed = false;
   private opened = false;
-  private timers = new Set<ReturnType<typeof setTimeout>>();
+  private timers = new Set<number>();
   /** Page 1's size at scale 1, the fit reference. baseWidth is set once open() has laid out the pages. */
   private baseWidth = 0;
   private baseHeight = 0;
@@ -609,7 +609,7 @@ export class PdfRenderer implements RendererAdapter {
     this.closed = true;
     this.observer?.disconnect();
     this.cleanup.forEach((f) => f());
-    this.timers.forEach((t) => clearTimeout(t));
+    this.timers.forEach((t) => window.clearTimeout(t));
     this.timers.clear();
     for (const ps of this.pages) {
       try {
@@ -654,7 +654,7 @@ export class PdfRenderer implements RendererAdapter {
   }
 
   private later(fn: () => void, ms: number): void {
-    const t = setTimeout(() => {
+    const t = window.setTimeout(() => {
       this.timers.delete(t);
       fn();
     }, ms);
@@ -720,15 +720,15 @@ export class PdfRenderer implements RendererAdapter {
    */
   private observeResize(): void {
     if (typeof ResizeObserver === 'undefined') return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: number | undefined;
     let burstStart = 0;
     const ro = new ResizeObserver(() => {
       // The pages follow the width at once (a cheap write per page), and so does the margin column (the
       // layout is re-emitted when they moved); the re-fit waits for the burst to settle.
       if (!this.closed && this.placePages()) this.queueLayout();
-      if (timer !== undefined) clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
       else burstStart = performance.now();
-      timer = setTimeout(() => {
+      timer = window.setTimeout(() => {
         timer = undefined;
         this.refit(burstStart);
       }, RESIZE_SETTLE_MS);
@@ -736,7 +736,7 @@ export class PdfRenderer implements RendererAdapter {
     ro.observe(this.scroller);
     this.cleanup.push(() => {
       ro.disconnect();
-      if (timer !== undefined) clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
     });
   }
 
@@ -1281,19 +1281,19 @@ export class PdfRenderer implements RendererAdapter {
   private bindEvents(): void {
     // Throttled, not debounced: the page number and progress follow a long scroll as it happens
     // (a debounce only fired once the scroll stopped), and a trailing run catches the final page.
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: number | undefined;
     let last = 0;
     const onScroll = () => {
       const wait = SCROLL_PAGE_MS - (Date.now() - last);
       if (wait <= 0) {
-        if (timer !== undefined) clearTimeout(timer);
+        if (timer !== undefined) window.clearTimeout(timer);
         timer = undefined;
         last = Date.now();
         this.updateCurrentPage();
         return;
       }
       if (timer === undefined) {
-        timer = setTimeout(() => {
+        timer = window.setTimeout(() => {
           timer = undefined;
           last = Date.now();
           this.updateCurrentPage();
@@ -1348,7 +1348,7 @@ export class PdfRenderer implements RendererAdapter {
     this.scroller.addEventListener('mousemove', onHover);
     this.scroller.addEventListener('mouseleave', onLeave);
     this.cleanup.push(() => {
-      if (timer !== undefined) clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
       this.scroller.removeEventListener('scroll', onScroll);
       this.scroller.removeEventListener('mouseup', onMouseUp);
       stopTouchSelection();

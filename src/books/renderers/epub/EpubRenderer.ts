@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/renderers/epub/EpubRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths; timers are the window's (window.setTimeout and the like).
 import { epubLocation, epubPoint, serializeLocation, spotOf } from '../../model/location';
 import { watchTouchSelection } from '../../lib/touchSelection';
 import type { EpubLocationValue, Location, OutlineEntry } from '../../model/types';
@@ -178,7 +178,7 @@ export class EpubRenderer implements RendererAdapter {
   private observer: IntersectionObserver | null = null;
   private intersecting = new Set<number>();
   private cleanup: (() => void)[] = [];
-  private timers = new Set<ReturnType<typeof setTimeout>>();
+  private timers = new Set<number>();
   private textCache = new Map<number, string>();
   /** Each section's search text (ruby readings left out) and its map back to section offsets, built on first search. */
   private searchCache = new Map<number, { text: string; map: number[] }>();
@@ -644,7 +644,7 @@ export class EpubRenderer implements RendererAdapter {
     this.observer = null;
     this.cleanup.forEach((f) => f());
     this.cleanup = [];
-    this.timers.forEach((t) => clearTimeout(t));
+    this.timers.forEach((t) => window.clearTimeout(t));
     this.timers.clear();
     this.urls.forEach((u) => URL.revokeObjectURL(u));
     this.urls.clear();
@@ -690,7 +690,7 @@ export class EpubRenderer implements RendererAdapter {
   }
 
   private later(fn: () => void, ms: number): void {
-    const t = setTimeout(() => {
+    const t = window.setTimeout(() => {
       this.timers.delete(t);
       fn();
     }, ms);
@@ -972,16 +972,16 @@ export class EpubRenderer implements RendererAdapter {
 
   private observeResize(): void {
     if (typeof ResizeObserver === 'undefined') return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: number | undefined;
     let burstStart = 0;
     const ro = new ResizeObserver(() => {
       if (!this.closed && (this.syncColumn() || this.placePages())) {
         this.placePages();
         this.queueLayout();
       }
-      if (timer !== undefined) clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
       else burstStart = performance.now();
-      timer = setTimeout(() => {
+      timer = window.setTimeout(() => {
         timer = undefined;
         this.refit(burstStart);
       }, RESIZE_SETTLE_MS);
@@ -1005,7 +1005,7 @@ export class EpubRenderer implements RendererAdapter {
     this.cleanup.push(() => {
       ro.disconnect();
       sectionsRo.disconnect();
-      if (timer !== undefined) clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
     });
   }
 
@@ -1338,19 +1338,19 @@ export class EpubRenderer implements RendererAdapter {
   }
 
   private bindEvents(): void {
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: number | undefined;
     let last = 0;
     const onScroll = () => {
       const wait = SCROLL_PAGE_MS - (Date.now() - last);
       if (wait <= 0) {
-        if (timer !== undefined) clearTimeout(timer);
+        if (timer !== undefined) window.clearTimeout(timer);
         timer = undefined;
         last = Date.now();
         this.updateCurrentPage();
         return;
       }
       if (timer === undefined) {
-        timer = setTimeout(() => {
+        timer = window.setTimeout(() => {
           timer = undefined;
           last = Date.now();
           this.updateCurrentPage();
@@ -1409,7 +1409,7 @@ export class EpubRenderer implements RendererAdapter {
     s.addEventListener('mouseleave', onLeave);
     s.addEventListener('keydown', onKey);
     this.cleanup.push(() => {
-      if (timer !== undefined) clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
       s.removeEventListener('scroll', onScroll);
       s.removeEventListener('click', onClick);
       s.removeEventListener('mouseup', onMouseUp);

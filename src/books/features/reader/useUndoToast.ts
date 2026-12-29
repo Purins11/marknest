@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/useUndoToast.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: Timers are the window's (window.setTimeout and the like).
 import { useCallback, useEffect, useState } from 'react';
 import { UNDO_MS } from './useNewThoughts';
 
@@ -20,8 +20,8 @@ export function useUndoToast<T>(ms = UNDO_MS) {
       return;
     }
     if (isHeld) return;
-    const t = setTimeout(() => setEntry((e) => (e?.key === key ? null : e)), ms);
-    return () => clearTimeout(t);
+    const t = window.setTimeout(() => setEntry((e) => (e?.key === key ? null : e)), ms);
+    return () => window.clearTimeout(t);
   }, [key, isHeld, ms]);
   const show = useCallback((value: T) => setEntry((e) => ({ key: (e?.key ?? 0) + 1, value })), []);
   const dismiss = useCallback(() => setEntry(null), []);

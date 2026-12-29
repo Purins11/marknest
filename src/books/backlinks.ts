@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/backlinks.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths; Marknest’s links count, and Readside’s too (the same books, the same places); the notes of both plugins’ books are left out; the log names; type assertions TypeScript does not need are gone.
+// Changed for Marknest: import paths; Marknest’s links count, and Readside’s too (the same books, the same places); the notes of both plugins’ books are left out; the log names; type assertions TypeScript does not need are gone; timers are the window's (window.setTimeout and the like).
 import { normalizePath, type App, type TFile } from 'obsidian';
 import { PROPERTY } from '../names';
 import type { Backlink } from './features/marginalia/backlinks';
@@ -124,7 +124,7 @@ export class BacklinkIndex {
   /** Margin links per note path, with the mtime they were read at. Null until the first watch. */
   private scanned: Map<string, { mtime: number; hits: MarginUrlHit[] }> | null = null;
   private scanning: Promise<void> | null = null;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private timer: number | undefined;
   private disposed = false;
   /** The scan hit SCAN_MAX_FILES once (said once, in the console). */
   private warnedCap = false;
@@ -176,14 +176,14 @@ export class BacklinkIndex {
 
   dispose(): void {
     this.disposed = true;
-    clearTimeout(this.timer);
+    window.clearTimeout(this.timer);
     this.watchers.clear();
   }
 
   private schedule(): void {
     if (this.disposed || this.watchers.size === 0) return;
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.refresh([...this.watchers]), this.opts.delayMs ?? BACKLINK_DELAY_MS);
+    window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => void this.refresh([...this.watchers]), this.opts.delayMs ?? BACKLINK_DELAY_MS);
   }
 
   private async refresh(watchers: Watcher[]): Promise<void> {

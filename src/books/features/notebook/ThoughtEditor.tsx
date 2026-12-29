@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/ThoughtEditor.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and Marknest’s scope class.
+// Changed for Marknest: import paths, and Marknest’s scope class; timers are the window's (window.setTimeout and the like).
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
@@ -139,9 +139,9 @@ export function ThoughtEditor({
     if (!host) return;
     const { initialBody: doc, label: ariaLabel, placeholderText: hint, formatOnSelect: bar } = seed.current;
     // A quiet "Saved" after each save while the editor has focus; "Not saved" while one has failed (CSS).
-    let savedTimer: ReturnType<typeof setTimeout> | undefined;
+    let savedTimer: number | undefined;
     const showSaved = (ok: boolean) => {
-      clearTimeout(savedTimer);
+      window.clearTimeout(savedTimer);
       if (!ok) {
         delete host.dataset.saved;
         host.dataset.unsaved = '';
@@ -149,7 +149,7 @@ export function ThoughtEditor({
       }
       delete host.dataset.unsaved;
       host.dataset.saved = '';
-      savedTimer = setTimeout(() => delete host.dataset.saved, SAVED_SHOWN_MS);
+      savedTimer = window.setTimeout(() => delete host.dataset.saved, SAVED_SHOWN_MS);
     };
     // The format bar's tooltips go where the `[[` list goes, so the scoped CSS reaches them.
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -300,7 +300,7 @@ export function ThoughtEditor({
       });
     };
     return () => {
-      clearTimeout(savedTimer);
+      window.clearTimeout(savedTimer);
       unregister();
       void flushNow();
       keysRef.current.onView?.(null);

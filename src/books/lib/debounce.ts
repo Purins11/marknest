@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/lib/debounce.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: Timers are the window's (window.setTimeout and the like).
 export type Debounced<A extends unknown[]> = ((...a: A) => void) & {
   /** Run a pending call now (if any) and clear the timer. */
   flush: () => void;
@@ -10,19 +10,19 @@ export type Debounced<A extends unknown[]> = ((...a: A) => void) & {
 };
 
 export function debounce<A extends unknown[]>(fn: (...a: A) => void, ms: number): Debounced<A> {
-  let t: ReturnType<typeof setTimeout> | undefined;
+  let t: number | undefined;
   let pending: A | undefined;
   const d = ((...a: A) => {
-    if (t !== undefined) clearTimeout(t);
+    if (t !== undefined) window.clearTimeout(t);
     pending = a;
-    t = setTimeout(() => {
+    t = window.setTimeout(() => {
       t = undefined;
       pending = undefined;
       fn(...a);
     }, ms);
   }) as Debounced<A>;
   d.cancel = () => {
-    if (t !== undefined) clearTimeout(t);
+    if (t !== undefined) window.clearTimeout(t);
     t = undefined;
     pending = undefined;
   };
