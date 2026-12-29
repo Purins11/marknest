@@ -92,10 +92,11 @@ describe('the book reader, bundled', () => {
     for (const s of all) expect(s, s).toMatch(/\.mn-app(?![\w-])/);
   }, 60_000);
 
-  it('is in the plugin’s stylesheet, every rule of it: the frame’s, the view’s and the PDF pages’', async () => {
+  it('is in the plugin’s stylesheet, every rule of it: the frame’s, the view’s, the PDF pages’ and the EPUB pages’', async () => {
     const [{ css }, plugin] = await Promise.all([reader, build(join(__dirname, '..', 'src', 'main.ts'), 'plugin')]);
     const have = selectors(plugin.css);
     expect(have).toContain('.pdf-page .hl-layer');
+    expect(have.some((s) => /\.epub-scroller/.test(s))).toBe(true);
     for (const s of selectors(css)) expect(have, s).toContain(s);
   }, 60_000);
 

@@ -4,9 +4,9 @@
 // Changed for Marknest: of that file, the reader's host, opening books and links, "Open PDFs in Readside" and
 // its take-over, the menus and commands, and the views' release on unload and quit, as a part of Marknest's
 // plugin that works only while the books are on, on the book feature's store (feature.ts); pdf.js loads with
-// the first PDF; PDFs are claimed only once every plugin has loaded, and never from another plugin; PDFs only
-// for now, and no shelf, covers, book notes, box pictures or translation yet, but a box's picture can be copied;
-// Marknest in what the user reads.
+// the first PDF; PDFs are claimed only once every plugin has loaded, and never from another plugin; .epub the
+// same way, while the books are on (Obsidian has no EPUB viewer); no shelf, covers, book notes, box pictures or
+// translation yet, but a box's picture can be copied; Marknest in what the user reads.
 import {
   FileView,
   loadPdfJs,
@@ -40,13 +40,14 @@ import { suggestNotes, suggestTags } from './linkSuggest';
 import { pdfLocation, serializeLocation } from './model/location';
 import { displayTitle } from './model/titles';
 import type { Location } from './model/types';
-import { isPdf, pdfLinkAt } from './open';
+import { bookLinkAt, isBook, isPdf } from './open';
 import { setPdfjs } from './renderers/pdf/pdfjsProvider';
 import type { BookStore } from './store/bookStore';
 import { BookFileMissing, MarginError } from './store/errors';
 import { fingerprint } from './store/hash';
 import { MarginView, OBSIDIAN_PDF_VIEW, VIEW_TYPE, type MarginHost } from './view/MarginView';
 import './renderers/pdf/pdf.css';
+import './renderers/epub/epub.css';
 
 /**
  * The getDocument options Obsidian's own PDF viewer uses (app.js, pdf.js 5.3): its bundled cmaps, standard
@@ -152,8 +153,9 @@ export class BookReader implements StoreWatcher {
     openBook: async (file, bytes, meta) => {
       const store = await this.books.loaded();
       if (!store) throw new MarginError(BOOKS_OFF);
-      if (!isPdf(file)) throw new MarginError(`Marknest opens PDFs only for now; ${(file as TFile).path} is not one.`);
-      await this.loadPdf();
+      if (!isBook(file)) throw new MarginError(`Marknest opens PDF and EPUB books only; ${(file as TFile).path} is not one.`);
+      // Only a PDF needs Obsidian's pdf.js: an EPUB opens even when it failed to load.
+      if (isPdf(file)) await this.loadPdf();
       const fp = await fingerprint(bytes);
       const title = displayTitle(file.basename);
       let f;
@@ -251,7 +253,8 @@ export class BookReader implements StoreWatcher {
     // Registered after registerView, so it runs before the view type goes (cleanups run last first):
     // .pdf is handed back to Obsidian's viewer before Marknest's view type is unregistered.
     p.register(() => this.setPdfDefault(false));
-    // Plugins load before the layout is ready: by then another plugin's claim on .pdf (Readside's) is made.
+    p.register(() => this.setEpubDefault(false));
+    // Plugins load before the layout is ready: by then another plugin's claim on .pdf or .epub (Readside's) is made.
     this.app.workspace.onLayoutReady(() => {
       this.layoutReady = true;
       this.applyPdfClaim();
@@ -272,10 +275,10 @@ export class BookReader implements StoreWatcher {
     p.registerObsidianProtocolHandler(PROTOCOL_ACTION, (params) => this.openLink(params));
     p.addCommand({
       id: COMMAND.openCurrentFile,
-      name: 'Open current PDF',
+      name: 'Open current book',
       checkCallback: (checking) => {
         const file = this.app.workspace.getActiveFile();
-        if (!this.books.running || !isPdf(file)) return false;
+        if (!this.books.running || !isBook(file)) return false;
         if (!checking) void this.openInMarknest(file);
         return true;
       },
@@ -286,7 +289,7 @@ export class BookReader implements StoreWatcher {
       this.app.workspace.on('editor-menu', (menu: Menu, editor: Editor, info: MarkdownView | MarkdownFileInfo) => {
         if (!this.books.running) return;
         const cursor = editor.getCursor();
-        const link = pdfLinkAt(editor.getLine(cursor.line), cursor.ch);
+        const link = bookLinkAt(editor.getLine(cursor.line), cursor.ch);
         const dest = link ? this.app.metadataCache.getFirstLinkpathDest(link, info.file?.path ?? '') : null;
         if (dest) this.addOpenItem(menu, dest);
       }),
@@ -357,8 +360,9 @@ export class BookReader implements StoreWatcher {
   }
 
   async closing(): Promise<void> {
-    // No PDF opens here any more.
+    // No PDF or EPUB opens here any more.
     this.setPdfDefault(false);
+    this.setEpubDefault(false);
     // An unload has released the views and sent their text already (unload), and leaves their tabs to
     // Obsidian, which brings them back after a plugin update.
     if (this.unloading) return;
@@ -407,10 +411,14 @@ export class BookReader implements StoreWatcher {
     for (const v of this.readerViews()) v.refreshBook();
   }
 
-  /** "Open PDFs in Marknest" changed, or the books went on or off: .pdf goes to Marknest or back. */
+  /**
+   * "Open PDFs in Marknest" changed, or the books went on or off: .pdf goes to Marknest or back, and .epub
+   * (which no setting holds back: Obsidian can't open it at all) with the books.
+   */
   applyPdfClaim(): void {
     if (!this.layoutReady) return;
     this.setPdfDefault(this.books.running && this.settings.openPdfs());
+    this.setEpubDefault(this.books.running);
   }
 
   /**
@@ -468,8 +476,8 @@ export class BookReader implements StoreWatcher {
       new Notice(`Marknest can't find ${target.file} in this vault.`);
       return;
     }
-    if (!isPdf(file)) {
-      new Notice(`Marknest opens PDFs only for now; ${target.file} is not one.`);
+    if (!isBook(file)) {
+      new Notice(`Marknest opens PDF and EPUB books only; ${target.file} is not one.`);
       return;
     }
     await this.openInMarknest(file, target.location);
@@ -542,7 +550,7 @@ export class BookReader implements StoreWatcher {
   }
 
   private addOpenItem(menu: Menu, file: TAbstractFile): void {
-    if (!this.books.running || !(file instanceof TFile) || !isPdf(file)) return;
+    if (!this.books.running || !(file instanceof TFile) || !isBook(file)) return;
     menu.addItem((item) => item.setTitle(OPEN_IN_MARKNEST).setIcon('book-open').onClick(() => void this.openInMarknest(file)));
   }
 
@@ -577,6 +585,23 @@ export class BookReader implements StoreWatcher {
       } catch {
         /* leave it */
       }
+    }
+  }
+
+  /**
+   * .epub to Marknest while the books are on (Obsidian has no EPUB viewer), and only when no plugin has it:
+   * another one's claim (Readside's) is left alone, now and when it is handed back. Off, it goes back to
+   * nobody, and an EPUB opens through "Open in Marknest" again. Without a usable registry, it always does.
+   */
+  private setEpubDefault(on: boolean): void {
+    const registry = this.registry();
+    if (!registry?.getTypeByExtension || !registry.registerExtensions || !registry.unregisterExtensions) return;
+    const current = registry.getTypeByExtension('epub');
+    try {
+      if (on && current === undefined) registry.registerExtensions(['epub'], VIEW_TYPE);
+      else if (!on && current === VIEW_TYPE) registry.unregisterExtensions(['epub']);
+    } catch (e) {
+      console.warn('marknest: could not change which view opens EPUBs', e);
     }
   }
 

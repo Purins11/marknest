@@ -69,7 +69,7 @@ describe('reader commands', () => {
     expect(await screen.findByRole('complementary', { name: 'Notebook' })).toBeTruthy();
   });
 
-  it('with the books off, none is available and Open current PDF is not either', async () => {
+  it('with the books off, none is available and Open current book is not either', async () => {
     const p = await setup();
     await p.openInMarknest(walden);
     await screen.findByRole('heading', { name: 'Walden' });

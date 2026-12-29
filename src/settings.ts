@@ -82,8 +82,9 @@ export interface BooksSettingHost {
 }
 
 export const BOOKS_DESC =
-  'PDF books, still being built: highlights, thoughts and the notebook in a reader of their own. ' +
-  'Open a PDF with “Open in Marknest” in its file menu. Off, nothing of the books runs.';
+  'PDF and EPUB books, still being built: highlights, thoughts and the notebook in a reader of their own. ' +
+  'Open a PDF with “Open in Marknest” in its file menu. An EPUB opens in Marknest by itself, unless another ' +
+  'plugin (Readside, say) opens EPUBs. Off, nothing of the books runs.';
 export const OPEN_PDFS_DESC =
   'Every PDF opens in Marknest instead of Obsidian’s viewer. While another plugin opens PDFs (Readside, say), ' +
   'it keeps them: open one in Marknest with “Open in Marknest”.';

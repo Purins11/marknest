@@ -141,11 +141,11 @@ describe('Copy Link', () => {
 });
 
 describe('obsidian://marknest edge cases', () => {
-  it('a link to a vault file that is not a PDF shows a notice and opens nothing', async () => {
+  it('a link to a vault file that is not a book shows a notice and opens nothing', async () => {
     const p = await setup();
     app.vault.addBinary('Notes/Walden.md', new TextEncoder().encode('# Walden').buffer as ArrayBuffer);
     await handler(p)({ action: 'marknest', file: 'Notes/Walden.md' });
-    expect(Notice.messages).toContain('Marknest opens PDFs only for now; Notes/Walden.md is not one.');
+    expect(Notice.messages).toContain('Marknest opens PDF and EPUB books only; Notes/Walden.md is not one.');
     expect(marginLeaves()).toHaveLength(0);
   });
 

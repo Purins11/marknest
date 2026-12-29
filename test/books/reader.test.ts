@@ -2,12 +2,14 @@
 // at commit 51f9634: obsidian/test/main.test.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: the tests of the reader’s part of the plugin (reader.ts) only, on Marknest’s test plugin
-// (plugin.ts), names, links and messages; no shelf, translation, EPUB, book notes or recovery Notices yet; and
-// new tests: the claim beside Readside, the books turned off and on, and an import with a book open.
+// (plugin.ts), names, links and messages; no shelf, translation, book notes or recovery Notices yet; EPUBs claimed
+// once every plugin has loaded and only with the books on; and new tests: the claim beside Readside, the books
+// turned off and on, and an import with a book open.
 import { act, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../src/books/renderers/pdf/PdfRenderer', async () => ({ PdfRenderer: (await import('./fakeRenderer')).FakePdfRenderer }));
+vi.mock('../../src/books/renderers/epub/EpubRenderer', async () => ({ EpubRenderer: (await import('./fakeRenderer')).FakeEpubRenderer }));
 
 import { FileView, Menu, Modal, Notice, Tasks, TFile as MockFile, __failPdfJs, type App, type TFile } from 'obsidian';
 import { UNLOADING_KEY } from '../../src/names';
@@ -16,7 +18,7 @@ import { register } from '../../src/books/features/notebook/editorRegistry';
 import { backend, setBackend } from '../../src/books/lib/backend';
 import { tauriBackend } from '../../src/books/lib/tauriBackend';
 import { RETRY_BASE_MS } from '../../src/books/features/notebook/bodySaves';
-import { pdfLocation, serializeLocation } from '../../src/books/model/location';
+import { epubLocation, pdfLocation, serializeLocation } from '../../src/books/model/location';
 import { pdfjs, pdfjsDocOptions } from '../../src/books/renderers/pdf/pdfjsProvider';
 import { VaultBackend } from '../../src/books/backend/vaultBackend';
 import { BOOKS, BooksPlugin } from './plugin';
@@ -25,6 +27,7 @@ import { fingerprint } from '../../src/books/store/hash';
 import { MarginView, VIEW_TYPE } from '../../src/books/view/MarginView';
 import { fake } from './fakeRenderer';
 import { makeApp, manifest, pdfBytes, tick } from './helpers';
+import { makeEpub } from './testEpub';
 
 /** Obsidian's own PDF viewer and Markdown view, as far as these tests need them. */
 class PdfView extends FileView {
@@ -120,9 +123,10 @@ describe('the reader in Marknest', () => {
     });
   });
 
-  it('"Open current PDF" is available for an active PDF only, and opens it', async () => {
+  it('"Open current book" is available for an active PDF (or EPUB) only, and opens it', async () => {
     const p = await setup();
     const cmd = p.command('open-current-file');
+    expect(cmd.name).toBe('Open current book');
     expect(cmd.checkCallback!(true)).toBe(false);
     await openIn('markdown', 'Notes/Reading.md');
     expect(cmd.checkCallback!(true)).toBe(false);
@@ -133,7 +137,7 @@ describe('the reader in Marknest', () => {
     expect((marginLeaves()[0].view as MarginView).file?.path).toBe('Books/Walden.pdf');
   });
 
-  it('the file menu offers "Open in Marknest" for PDFs only', async () => {
+  it('the file menu offers "Open in Marknest" for PDFs (and EPUBs) only', async () => {
     await setup();
     const pdfMenu = new Menu();
     app.workspace.trigger('file-menu', pdfMenu, walden, 'file-explorer');
@@ -894,5 +898,165 @@ describe('importing from Readside with a book open', () => {
     expect(Modal.opened[0].contentEl.textContent).not.toContain('close while it imports');
     button('Cancel').click();
     await importing;
+  });
+});
+
+describe('EPUBs', () => {
+  const addMoby = () =>
+    app.vault.addBinary('Books/Moby.epub', makeEpub({ title: 'Moby-Dick', creator: 'Herman Melville', sections: [{ name: 'a.xhtml', html: '<p>Call me Ishmael.</p>' }] }));
+
+  it('.epub opens in Marknest once every plugin has loaded, with the books on; unload hands it back', async () => {
+    app = makeApp();
+    plugin = new BooksPlugin(app, manifest);
+    await plugin.onload();
+    await plugin.ready;
+    expect(registry().getTypeByExtension('epub')).toBeUndefined();
+    app.workspace.layoutReady();
+    expect(registry().getTypeByExtension('epub')).toBe(VIEW_TYPE);
+    // .pdf stays with Obsidian's viewer (the setting is off).
+    expect(registry().getTypeByExtension('pdf')).toBe('pdf');
+    plugin.unload();
+    await plugin.unloading;
+    expect(registry().getTypeByExtension('epub')).toBeUndefined();
+    plugin = null;
+  });
+
+  it('Readside’s claim on .epub, made after Marknest loaded, is left alone: with the books off and on again, and at unload', async () => {
+    app = makeApp();
+    plugin = new BooksPlugin(app, manifest);
+    await plugin.onload();
+    await plugin.ready;
+    registry().typeByExtension.epub = 'margin-reader';
+    app.workspace.layoutReady();
+    expect(registry().getTypeByExtension('epub')).toBe('margin-reader');
+    await plugin.setBooks(false);
+    expect(await plugin.setBooks(true)).toBeNull();
+    await plugin.ready;
+    expect(registry().getTypeByExtension('epub')).toBe('margin-reader');
+    plugin.unload();
+    await plugin.unloading;
+    expect(registry().getTypeByExtension('epub')).toBe('margin-reader');
+    plugin = null;
+  });
+
+  it('unload leaves .epub alone when another plugin took it over since', async () => {
+    const p = await setup();
+    registry().typeByExtension.epub = 'someone-else';
+    p.unload();
+    await p.unloading;
+    expect(registry().getTypeByExtension('epub')).toBe('someone-else');
+    plugin = null;
+  });
+
+  it('a stale .epub mapping to Marknest (left from before) is kept, and handed back at unload', async () => {
+    app = makeApp();
+    registry().typeByExtension.epub = VIEW_TYPE;
+    plugin = new BooksPlugin(app, manifest);
+    await plugin.onload();
+    app.workspace.layoutReady();
+    await plugin.ready;
+    expect(registry().getTypeByExtension('epub')).toBe(VIEW_TYPE);
+    plugin.unload();
+    await plugin.unloading;
+    expect(registry().getTypeByExtension('epub')).toBeUndefined();
+    plugin = null;
+  });
+
+  it('the books off: .epub is nobody’s and no menu offers Marknest; on again, it is Marknest’s', async () => {
+    const p = await setup();
+    const moby = addMoby();
+    expect(registry().getTypeByExtension('epub')).toBe(VIEW_TYPE);
+    await p.setBooks(false);
+    expect(registry().getTypeByExtension('epub')).toBeUndefined();
+    const menu = new Menu();
+    app.workspace.trigger('file-menu', menu, moby, 'file-explorer');
+    expect(menu.items).toHaveLength(0);
+    expect(p.command('open-current-file').checkCallback!(true)).toBe(false);
+    expect(await p.setBooks(true)).toBeNull();
+    await p.ready;
+    expect(registry().getTypeByExtension('epub')).toBe(VIEW_TYPE);
+  });
+
+  it('with the books off from the start, .epub is not claimed', async () => {
+    await setup({ booksEnabled: false });
+    expect(registry().getTypeByExtension('epub')).toBeUndefined();
+  });
+
+  it('a refused claim on .epub does not stop the books', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const p = await setup({}, { fallback: true });
+      expect(registry().getTypeByExtension('epub')).toBeUndefined();
+      expect(p.store).toBeTruthy();
+      expect(warn).toHaveBeenCalledWith('marknest: could not change which view opens EPUBs', expect.any(Error));
+      // "Open in Marknest" still opens it.
+      await p.openInMarknest(addMoby());
+      await waitFor(() => expect(marginLeaves()).toHaveLength(1));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('the file menu and the editor menu offer "Open in Marknest" for an EPUB', async () => {
+    await setup();
+    const moby = addMoby();
+    const menu = new Menu();
+    app.workspace.trigger('file-menu', menu, moby, 'file-explorer');
+    expect(menu.items.map((i) => i.title)).toEqual(['Open in Marknest']);
+    const line = 'See [[Books/Moby.epub]] today';
+    const ed = new Menu();
+    app.workspace.trigger('editor-menu', ed, { getCursor: () => ({ line: 0, ch: 8 }), getLine: () => line }, { file: null });
+    expect(ed.items.map((i) => i.title)).toEqual(['Open in Marknest']);
+    menu.items[0].handler!();
+    await waitFor(() => expect(marginLeaves()).toHaveLength(1));
+    expect((marginLeaves()[0].view as MarginView).file?.path).toBe('Books/Moby.epub');
+  });
+
+  it('"Open current book" works for an active EPUB', async () => {
+    const p = await setup();
+    addMoby();
+    const cmd = p.command('open-current-file');
+    await openIn('markdown', 'Books/Moby.epub');
+    expect(cmd.checkCallback!(true)).toBe(true);
+  });
+
+  it('opening an EPUB makes an epub book named and authored by its OPF', async () => {
+    const p = await setup();
+    const moby = addMoby();
+    await p.openInMarknest(moby);
+    await waitFor(() => expect(p.store.bookIdForPath('Books/Moby.epub')).not.toBeNull());
+    const book = p.store.peek(p.store.bookIdForPath('Books/Moby.epub')!)!.book;
+    expect(book).toMatchObject({ format: 'epub', title: 'Moby-Dick', author: 'Herman Melville' });
+    await waitFor(() => expect((marginLeaves()[0].view as MarginView).getDisplayText()).toBe('Moby-Dick'));
+  });
+
+  it('an EPUB that can’t be read as one still opens under its file name', async () => {
+    const p = await setup();
+    const bad = app.vault.addBinary('Books/Broken.epub', pdfBytes('not a zip'));
+    await p.openInMarknest(bad);
+    await waitFor(() => expect(p.store.bookIdForPath('Books/Broken.epub')).not.toBeNull());
+    expect(p.store.peek(p.store.bookIdForPath('Books/Broken.epub')!)!.book).toMatchObject({ format: 'epub', title: 'Broken', author: null });
+  });
+
+  it('an EPUB opens without Obsidian’s pdf.js: not loaded for it, and not needed when it can’t load', async () => {
+    __failPdfJs(new Error('no engine'));
+    try {
+      const p = await setup();
+      const moby = addMoby();
+      const book = await p.host.openBook(moby, await app.vault.readBinary(moby), () => ({ title: 'Moby-Dick', author: 'Herman Melville' }));
+      expect(book).toMatchObject({ format: 'epub', title: 'Moby-Dick' });
+      expect(() => pdfjs()).toThrow();
+    } finally {
+      __failPdfJs(null);
+    }
+  });
+
+  it('obsidian://marknest opens an EPUB and jumps to its epub location', async () => {
+    const p = await setup();
+    addMoby();
+    const loc = epubLocation({ section: 1, start: 4, end: 9 });
+    await p.protocolHandlers.get('marknest')!({ action: 'marknest', file: 'Books/Moby.epub', loc: serializeLocation(loc) });
+    await waitFor(() => expect(marginLeaves()).toHaveLength(1));
+    await waitFor(() => expect(fake.goTo).toHaveBeenCalledWith(loc, expect.anything()));
   });
 });
