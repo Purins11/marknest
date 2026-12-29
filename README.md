@@ -1,9 +1,10 @@
 # Marknest
 
-Highlight and annotate your Markdown notes in Obsidian, with everything kept inside the note itself.
+Highlight and annotate your Markdown notes in Obsidian, with everything kept inside the note itself, and
+read PDF and EPUB books with highlights and thoughts of their own.
 
-> **Beta.** This is the first test release, notes only. Try it on a copy of your notes or in a test vault
-> first, and keep a backup.
+> **Beta.** This is a test release. The books are new in it and off until you turn them on. Try it on a copy
+> of your notes or in a test vault first, and keep a backup.
 
 ## What it does
 
@@ -19,6 +20,28 @@ Highlight and annotate your Markdown notes in Obsidian, with everything kept ins
   this beta is testing.
 
 Commands: *Open notebook*, *New thought*, and *Repair git conflicts in highlights*.
+
+## Books (beta)
+
+Turn them on in Settings → Marknest → *Books (beta)*. Off, nothing of the books runs, and Marknest opens no
+PDF or EPUB.
+
+- **A reader for PDF and EPUB**, with the same five colours, notes and thoughts, the notebook beside the
+  page, contents, find, zoom and focus mode. On a PDF page you can also draw a box or put a text box.
+  Open a PDF with *Open in Marknest* in its file menu, or turn on *Open PDFs in Marknest*. An EPUB opens in
+  Marknest by itself, unless another plugin opens EPUBs.
+- **The shelf** (*Open shelf*, or the ribbon's library button): every book with its cover and where you are,
+  a search of all highlights and thoughts, and *Highlights & thoughts*: an Inbox of highlights with nothing
+  written yet, a few older highlights to read again each day, topics from your `[[links]]` and `#tags`, and
+  each book's entries, where a thought can be written.
+- **A note for each book** (*Book notes*, in the folder `Marknest`), written a moment after the book changes,
+  with `cssclasses: [marknest]`, so its colours come from the plugin. A box on a PDF page goes into the note
+  as a picture. A note you edited is copied aside before it is written again.
+- **Translate** in books too, with the same key.
+
+The books' data goes into an ordinary vault folder (*Book data folder*, `Marknest data` at first): a file
+a book, the chosen covers and the Inbox marks. Obsidian Sync or git carry it to your other devices like any
+other file. Each device keeps its own index of where the books are, and its own first-page thumbnails.
 
 ## How it stores things
 
@@ -42,7 +65,8 @@ Obsidian comment:
 
 - Colours are shown in reading view only.
 - In live preview and source mode, the block is visible at the end of the note.
-- PDF and EPUB are not part of this release.
+- The books are new: expect rough edges, and keep a backup of the book data folder.
+- No offline translation yet.
 
 ## Install
 
@@ -75,7 +99,13 @@ Marknest is not in the community plugin list yet. Obsidian 1.15.0 or later is ne
 ## With Readside
 
 Marknest can be installed beside [Readside](https://github.com/bilskyi/obsidian-readside). The two use
-different ids, views, commands, CSS names and folders, and neither reads or changes the other's data.
+different ids, views, commands, CSS names and folders. Marknest never changes Readside's data, and never
+takes PDFs or EPUBs from it.
+
+*Import from Readside* (in the books' settings) copies Readside's books, highlights, thoughts and chosen
+covers into Marknest's book data folder. Readside's files are only read. Running it again adds nothing twice:
+books are told apart by their ids. Notes that link to places in Readside's books are listed in Marknest's
+reader too; the links themselves still open in Readside.
 
 ## License
 

@@ -88,7 +88,7 @@ export interface BooksSettingHost {
 }
 
 export const BOOKS_DESC =
-  'PDF and EPUB books, still being built: highlights, thoughts and the notebook in a reader of their own. ' +
+  'PDF and EPUB books, in beta: highlights, thoughts and the notebook in a reader of their own, a shelf, and a note for each book. ' +
   'Open a PDF with “Open in Marknest” in its file menu. An EPUB opens in Marknest by itself, unless another ' +
   'plugin (Readside, say) opens EPUBs. Off, nothing of the books runs.';
 export const OPEN_PDFS_DESC =
@@ -163,7 +163,7 @@ export class MarknestSettingTab extends PluginSettingTab {
   private displayBooks(containerEl: HTMLElement, s: MarknestSettings): void {
     new Setting(containerEl).setName('Books').setHeading();
     new Setting(containerEl)
-      .setName('Books (in development)')
+      .setName('Books (beta)')
       .setDesc(BOOKS_DESC)
       .addToggle((t) =>
         t.setValue(s.booksEnabled).onChange(async (on) => {

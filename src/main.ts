@@ -29,7 +29,7 @@ import type { Thought } from './store/types';
  * Stage 2: notes on highlights, thoughts (on a highlight, a paragraph or the whole note), and the notebook
  * beside the note (on a phone, a drawer: the header's button, with the count on it).
  * Stage 3: Translate, with Google Cloud Translation (the key in Obsidian's SecretStorage).
- * Books (in development, off by default): their data, kept by Readside's book store (books/feature.ts),
+ * Books (beta, off by default): their data, kept by Readside's book store (books/feature.ts),
  * the import of Readside's books (books/importReadside.ts), and Readside's PDF and EPUB reader
  * (books/reader.ts), which translates through the notes' provider (translate/bookHost.ts) and writes each
  * book's highlights and thoughts to a book note (books/notes), and the shelf of books with their covers
