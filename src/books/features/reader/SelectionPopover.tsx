@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/SelectionPopover.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths, and a box's Copy image (its text's copy then called Copy text).
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { coarsePointer, FLOAT_INSET, fixedOrigin, floatBounds, placeOver, TOUCH_HANDLE_GAP } from '../../lib/floating';
 import { ariaKeys, inPageArea, isEditable, keyText, modKey, shortcutKey } from '../../lib/keys';
@@ -19,6 +19,8 @@ interface Props {
   onTranslate?: () => void;
   /** Copies the selection (or the highlight's quote). None (a box with no text in it): no button, and ⌘C is free. */
   onCopy?: () => void;
+  /** Marknest: a clicked PDF box: copies its picture. Its text's copy (onCopy, if it has text) is then called Copy text. */
+  onCopyImage?: () => void;
   onDelete: () => void;
   onClose: () => void;
   /** A clicked PDF box that has text: how it goes into notes, picture or text, and the switch. None: no switch. */
@@ -27,7 +29,7 @@ interface Props {
 
 const GAP = 8;
 
-export function SelectionPopover({ rect, mode, onColor, onNote, onThought, onTranslate, onCopy, onDelete, onClose, boxAs }: Props) {
+export function SelectionPopover({ rect, mode, onColor, onNote, onThought, onTranslate, onCopy, onCopyImage, onDelete, onClose, boxAs }: Props) {
   const existing = mode.kind === 'existing' ? mode.annotation : null;
   const isExisting = existing !== null;
   const [editing, setEditing] = useState(false);
@@ -171,9 +173,14 @@ export function SelectionPopover({ rect, mode, onColor, onNote, onThought, onTra
               <span className="key-hint" aria-hidden="true">L</span>
             </button>
           )}
+          {onCopyImage && (
+            <button type="button" className="popover-btn" onClick={onCopyImage}>
+              Copy image
+            </button>
+          )}
           {onCopy && (
             <button type="button" className="popover-btn" aria-keyshortcuts={ariaKeys('Meta+C')} onClick={onCopy}>
-              Copy
+              {onCopyImage ? 'Copy text' : 'Copy'}
               <span className="key-hint" aria-hidden="true">{keyText('⌘C')}</span>
             </button>
           )}

@@ -81,6 +81,10 @@ export default class MarknestPlugin extends Plugin {
       await this.saveSettings();
       this.reader.applyPdfClaim();
     },
+    setCopyBoxImage: async (on) => {
+      this.settings.copyBoxImageOnDraw = on;
+      await this.saveSettings();
+    },
   };
   private host: SessionHost = {
     openThought: (path, id, draft) => this.openThought(path, id, draft),
@@ -120,7 +124,10 @@ export default class MarknestPlugin extends Plugin {
       if (error) new Notice(`Marknest’s books are off: ${error} Choose another folder in Settings → Marknest → Book data folder.`, 0);
     }
     // After the books have started: registering the view reopens the reader tabs a plugin update left.
-    this.reader = new BookReader(this, this.books, { openPdfs: () => this.settings.openPdfsInMarknest });
+    this.reader = new BookReader(this, this.books, {
+      openPdfs: () => this.settings.openPdfsInMarknest,
+      copyBoxOnDraw: () => this.settings.copyBoxImageOnDraw,
+    });
     this.reader.load();
     this.addSettingTab(new MarknestSettingTab(this.app, this, () => this.settings, () => this.saveSettings(), this.booksSetting));
     const fileAt = (path: string): TFile => {
@@ -253,7 +260,8 @@ export default class MarknestPlugin extends Plugin {
     const data: unknown = await this.loadData();
     const next = readBookSettings(data && typeof data === 'object' ? (data as Record<string, unknown>) : {});
     const s = this.settings;
-    // Where PDFs open needs no restart.
+    // Copying a box's picture as it is drawn, and where PDFs open, need no restart.
+    s.copyBoxImageOnDraw = next.copyBoxImageOnDraw;
     if (next.openPdfsInMarknest !== s.openPdfsInMarknest) {
       s.openPdfsInMarknest = next.openPdfsInMarknest;
       this.reader.applyPdfClaim();

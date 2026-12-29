@@ -5,7 +5,8 @@
 // its take-over, the menus and commands, and the views' release on unload and quit, as a part of Marknest's
 // plugin that works only while the books are on, on the book feature's store (feature.ts); pdf.js loads with
 // the first PDF; PDFs are claimed only once every plugin has loaded, and never from another plugin; PDFs only
-// for now, and no shelf, covers, book notes, box pictures or translation yet; Marknest in what the user reads.
+// for now, and no shelf, covers, book notes, box pictures or translation yet, but a box's picture can be copied;
+// Marknest in what the user reads.
 import {
   FileView,
   loadPdfJs,
@@ -114,6 +115,8 @@ export function handOff(tail: Promise<void>): void {
 export interface ReaderSettings {
   /** "Open PDFs in Marknest" (Settings → Books). */
   openPdfs(): boolean;
+  /** "Copy the image right after boxing" (Settings → Books). */
+  copyBoxOnDraw(): boolean;
 }
 
 /**
@@ -145,6 +148,7 @@ export class BookReader implements StoreWatcher {
   backlinks: BacklinkIndex | null = null;
 
   readonly host: MarginHost = {
+    copyBoxOnDraw: () => this.settings.copyBoxOnDraw(),
     openBook: async (file, bytes, meta) => {
       const store = await this.books.loaded();
       if (!store) throw new MarginError(BOOKS_OFF);

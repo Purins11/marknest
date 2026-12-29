@@ -1,12 +1,12 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/NotebookPanel.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths; the heading says Marknest, and a back button where it covers the book (onBack).
+// Changed for Marknest: import paths; the heading says Marknest, a back button where it covers the book (onBack), and a box's Copy image and Copy text.
 import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { coarsePointer } from '../../lib/floating';
 import { boxCaptionOf, isImageBox } from '../../lib/boxes';
 import { isTranslation, labelText, placeAt, thoughtLabel, thoughtWord } from '../../lib/labels';
-import { parseLocation, sameSpot } from '../../model/location';
+import { boxOf, isBlankBox, parseLocation, sameSpot } from '../../model/location';
 import { displayQuote } from '../../lib/quote';
 import { COLORS, type Annotation, type Location, type Thought } from '../../model/types';
 import { linkedFromText } from '../marginalia/backlinks';
@@ -45,6 +45,10 @@ export interface NotebookPanelProps {
   /** Resolves once the body is saved; rejects on failure so the editor retries. */
   onSaveThought: (id: string, body: string) => Promise<unknown>;
   onCopyLink: (url: string) => void;
+  /** Marknest: a PDF box's picture to the clipboard. None: no Copy image. */
+  onCopyBoxImage?: (annotation: Annotation) => void;
+  /** Marknest: the text inside a PDF box to the clipboard (a box with text). None: no Copy text. */
+  onCopyBoxText?: (annotation: Annotation) => void;
   onUnlinkThought: (thought: Thought, anchor: Annotation | null) => void;
   onDeleteThought: (thought: Thought) => void;
   onDeleteAnnotation: (annotation: Annotation) => void;
@@ -79,6 +83,8 @@ type EntryActions = Pick<
   | 'onRenameThought'
   | 'onOpenThought'
   | 'boxImage'
+  | 'onCopyBoxImage'
+  | 'onCopyBoxText'
 >;
 type AnnotationEntryData = Extract<NotebookEntry, { kind: 'annotation' }>;
 type ThoughtEntryData = Extract<NotebookEntry, { kind: 'thought' }>;
@@ -215,8 +221,11 @@ function AnnotationEntry({ entry, current, actions }: { entry: AnnotationEntryDa
   const quote = asImage ? boxCaptionOf(a) : displayQuote(a.quote, (location ?? parseLocation(a.location))?.kind);
   const shown = asImage ? <BoxPicture annotation={a} image={actions.boxImage?.(a) ?? null} /> : quote;
   const link = linkForEntry(entry);
+  const isBox = !!boxOf(parseLocation(a.location));
   const items: MenuItem[] = [
     ...(link ? [{ label: 'Copy Link', onSelect: () => actions.onCopyLink(link) }] : []),
+    ...(isBox && actions.onCopyBoxImage ? [{ label: 'Copy image', onSelect: () => actions.onCopyBoxImage?.(a) }] : []),
+    ...(isBox && !isBlankBox(a) && actions.onCopyBoxText ? [{ label: 'Copy text', onSelect: () => actions.onCopyBoxText?.(a) }] : []),
     { label: a.note ? 'Delete Note' : 'Delete Highlight', onSelect: () => actions.onDeleteAnnotation(a), danger: true },
   ];
   // Dragged into a thought (or a note), it lands as a quote with a link back here.

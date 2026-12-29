@@ -2,7 +2,7 @@
 // at commit 51f9634: obsidian/src/view/MarginView.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, Marknest’s view type, scope class and name in what the user reads, and the log names;
-// the pane menu offers the book note only when the host has book notes.
+// the pane menu offers the book note only when the host has book notes; a box's picture copied as it is drawn (copyBoxOnDraw).
 import { CSS, VIEW } from '../../names';
 import { FileView, Menu, Notice, Scope, type HoverParent, type HoverPopover, type TFile, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { StrictMode, useLayoutEffect, useSyncExternalStore } from 'react';
@@ -124,6 +124,8 @@ export interface MarginHost {
   translate?: () => TranslateHost | null;
   /** PDF boxes in notes (fork): the same object on every call. None: new boxes go in as pictures, none is shown. */
   boxes?: () => BoxHost;
+  /** Marknest: whether a box just drawn goes to the clipboard as a picture at once (Settings → Books), read each time. */
+  copyBoxOnDraw?: () => boolean;
 }
 
 const NO_BACKLINKS: Backlink[] = [];
@@ -667,6 +669,7 @@ export class MarginView extends FileView implements HoverParent {
           onCopyQuote={file ? (location, quote) => copyQuoteWithLink(file, location, quote) : undefined}
           translate={this.host.translate?.() ?? undefined}
           boxes={this.host.boxes?.()}
+          copyBoxOnDraw={this.host.copyBoxOnDraw}
           math={obsidianMath}
           externalEdits={this.externalEdits}
         />

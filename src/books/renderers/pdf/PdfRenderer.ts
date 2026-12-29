@@ -1,9 +1,10 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/renderers/pdf/PdfRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths, and a box's picture for Copy image (boxPicture).
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask, TextLayer } from 'pdfjs-dist';
 import { pdfjs, pdfjsDocOptions } from './pdfjsProvider';
+import { drawBox } from '../../boxImages/render';
 import { boxOf, isPdfPoint, pdfLocation, pdfPoint, serializeLocation, spotOf } from '../../model/location';
 import { watchTouchSelection } from '../../lib/touchSelection';
 import type { Location, OutlineEntry, PdfBox, PdfLocationValue } from '../../model/types';
@@ -334,6 +335,14 @@ export class PdfRenderer implements RendererAdapter {
       ps.tbLayer = layer;
     }
     return ps.tbLayer;
+  }
+
+  /** Marknest: a box drawn from the open PDF as PNG, the same picture notes get (boxImages/render.ts); null if it can't be. */
+  async boxPicture(page: number, box: PdfBox): Promise<Blob | null> {
+    const doc = this.doc;
+    if (!doc || this.closed || page < 1 || page > doc.numPages) return null;
+    const drawn = await drawBox(await doc.getPage(page), box);
+    return drawn?.blob ?? null;
   }
 
   setBoxMode(on: boolean): void {

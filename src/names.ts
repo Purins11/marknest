@@ -77,6 +77,8 @@ export const BOOK_SETTING = {
   dataFolder: 'bookDataFolder',
   /** On: PDFs open in Marknest (unless another plugin opens them). Off, the default: through "Open in Marknest". */
   openPdfs: 'openPdfsInMarknest',
+  /** On: a PDF box just drawn goes to the clipboard as a picture at once. Off, the default. */
+  copyBoxImage: 'copyBoxImageOnDraw',
   /** Reserved: the vault folder of the book notes. */
   notesFolder: 'bookNotesFolder',
 } as const;

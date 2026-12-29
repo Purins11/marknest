@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/renderers/types.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths, and a box's picture (boxPicture).
 import type { Color, Location, OutlineEntry, PdfBox } from '../model/types';
 
 export interface SelectionInfo {
@@ -175,6 +175,11 @@ export interface RendererAdapter {
    * instead of selecting text; off, pages select and scroll as always. Turning it off drops a box being drawn.
    */
   setBoxMode?(on: boolean): void;
+  /**
+   * Optional (PDF only, Marknest): a box drawn from the PDF as PNG, the same picture notes get
+   * (books/boxImages/render.ts); null when it can't be drawn. For Copy image.
+   */
+  boxPicture?(page: number, box: PdfBox): Promise<Blob | null>;
   /** Optional (PDF only): a box was drawn in box mode: its location (with the box), the text inside, its rect. */
   onBoxDrawn?(cb: (box: SelectionInfo) => void): Unsubscribe;
   /**

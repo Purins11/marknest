@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/useReaderRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and the log names.
+// Changed for Marknest: import paths, the log names, and a PDF box's picture (boxPicture).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { debounce } from '../../lib/debounce';
@@ -87,6 +87,8 @@ export interface ReaderRenderer {
   setActiveHighlight: (id: string | null) => void;
   /** Box mode on or off (PDF; no-op for other formats); remembered for a later renderer. */
   setBoxMode: (on: boolean) => void;
+  /** Marknest: a PDF box's picture as PNG, the same notes get; null without one. */
+  boxPicture: (page: number, box: PdfBox) => Promise<Blob | null>;
   /** Text mode on or off (PDF, fork; no-op for other formats); remembered for a later renderer. */
   setTextMode: (on: boolean) => void;
   /** The layer over a page that text boxes render into (PDF, fork); null for other formats or before open. */
@@ -466,6 +468,12 @@ export function useReaderRenderer(
     rendererRef.current?.setBoxMode?.(on);
   }, []);
 
+  /** Marknest: a PDF box's picture (Copy image); null without one (an EPUB, a renderer without it, a book not open). */
+  const boxPicture = useCallback(async (page: number, box: PdfBox): Promise<Blob | null> => {
+    const r = openRef.current;
+    return r && rendererRef.current === r && typeof r.boxPicture === 'function' ? r.boxPicture(page, box) : null;
+  }, []);
+
   const setTextMode = useCallback((on: boolean) => {
     textModeRef.current = on;
     rendererRef.current?.setTextMode?.(on);
@@ -497,6 +505,7 @@ export function useReaderRenderer(
     anchorPoints,
     setActiveHighlight,
     setBoxMode,
+    boxPicture,
     setTextMode,
     textBoxLayer,
     textBoxLocation,

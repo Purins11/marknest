@@ -55,6 +55,7 @@ export function settingsData(s: MarknestSettings, other: Record<string, unknown>
     booksEnabled: s.booksEnabled,
     bookDataFolder: s.bookDataFolder,
     openPdfsInMarknest: s.openPdfsInMarknest,
+    copyBoxImageOnDraw: s.copyBoxImageOnDraw,
   };
 }
 
@@ -76,6 +77,8 @@ export interface BooksSettingHost {
   importReadside(): Promise<void>;
   /** "Open PDFs in Marknest" on or off, saved; PDFs go to Marknest (or back) at once. */
   setOpenPdfs(on: boolean): Promise<void>;
+  /** "Copy the image right after boxing" on or off, saved; the next box drawn follows it. */
+  setCopyBoxImage(on: boolean): Promise<void>;
 }
 
 export const BOOKS_DESC =
@@ -84,6 +87,9 @@ export const BOOKS_DESC =
 export const OPEN_PDFS_DESC =
   'Every PDF opens in Marknest instead of Obsidian’s viewer. While another plugin opens PDFs (Readside, say), ' +
   'it keeps them: open one in Marknest with “Open in Marknest”.';
+export const COPY_BOX_DESC =
+  'When you draw a box on a PDF page, its picture goes to the clipboard at once: the same picture notes get. ' +
+  'If the copy fails, the box is still made.';
 export const BOOK_FOLDER_DESC =
   'The vault folder of the book data, one file a book in its books folder, so Obsidian Sync carries it. ' +
   'Move copies the files there, checks every copy, then switches; the folder they were in stays as it was.';
@@ -184,6 +190,14 @@ export class MarknestSettingTab extends PluginSettingTab {
       .addToggle((t) =>
         t.setValue(s.openPdfsInMarknest).onChange(async (on) => {
           await this.books.setOpenPdfs(on);
+        }),
+      );
+    new Setting(containerEl)
+      .setName('Copy the image right after boxing')
+      .setDesc(COPY_BOX_DESC)
+      .addToggle((t) =>
+        t.setValue(s.copyBoxImageOnDraw).onChange(async (on) => {
+          await this.books.setCopyBoxImage(on);
         }),
       );
     new Setting(containerEl)

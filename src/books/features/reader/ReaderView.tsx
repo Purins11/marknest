@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/ReaderView.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, the container name in a comment, and the notebook's back button (onBack).
+// Changed for Marknest: import paths, the container name in a comment, the notebook's back button (onBack), and a PDF box's Copy image and Copy text (copied right after boxing, with copyBoxOnDraw).
 import { backend } from '../../lib/backend';
 import { buildMarginUrl, parseMarginUrl } from '../../lib/deeplink';
 import { ariaKeys, isEditable, keyText, modKey, type ReaderCommand, shortcutKey } from '../../lib/keys';
@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import { boxShownAs, listedQuote } from '../../lib/boxes';
 import { boxOf, isBlankBox, pageLocation, parseLocation, pdfLocation, spotOf, startLocation, withSpot } from '../../model/location';
 import { plainQuote, quoteWithLink } from '../../lib/quote';
+import { copyImage } from '../../../lib/copyImage';
 import { bookDisplayTitle } from '../../model/titles';
 import type { Annotation, Book, BoxAs, Color, Location, PdfBox, Thought, ThoughtSource } from '../../model/types';
 import { stepZoom } from '../../renderers/pdf/zoom';
@@ -190,6 +191,8 @@ export interface ReaderViewProps {
   translate?: TranslateHost;
   /** PDF boxes in notes (Obsidian): the default for new boxes and the pictures made of them. None: text, no pictures. */
   boxes?: BoxHost;
+  /** Marknest: whether a box just drawn goes to the clipboard as a picture at once (Settings → Books). None: it doesn't. */
+  copyBoxOnDraw?: () => boolean;
   /** Formulas in PDF text boxes (Obsidian: its MathJax). None: a text box shows its `$…$` as typed. */
   math?: MathHost;
 }
@@ -240,6 +243,7 @@ export function ReaderView({
   onCopyQuote,
   translate,
   boxes,
+  copyBoxOnDraw,
   math,
 }: ReaderViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -333,6 +337,7 @@ export function ReaderView({
     currentSelection,
     setActiveHighlight,
     setBoxMode,
+    boxPicture,
     setTextMode,
     textBoxLayer,
     textBoxLocation,
@@ -788,6 +793,8 @@ export function ReaderView({
   // saved (or another action runs) waits its turn, planned against the list that includes the earlier one.
   const boxSaves = useRef<Promise<void>>(Promise.resolve());
   boxDrawn.current = (box) => {
+    // Marknest: copied now, in the same turn as the drag that drew it (later, the clipboard would refuse).
+    if (copyBoxOnDraw?.()) copyBoxImage(box.location);
     setBoxModeWanted(false);
     // It keeps the default it was drawn with: changing the setting later leaves it as it is.
     const boxAs = boxes?.defaultAs() ?? 'image';
@@ -853,6 +860,27 @@ export function ReaderView({
       const text = popover?.mode === 'new' ? popover.selection.quote : (selected?.quote ?? '');
       await navigator.clipboard.writeText(isEpub ? plainQuote(text) : text);
     });
+  /**
+   * Marknest: a PDF box's picture, drawn from the PDF as notes get it, to the clipboard. Called in the tap or
+   * click itself, so the write starts while it still counts. The box stays whatever happens; a failure is said.
+   */
+  function copyBoxImage(location: Location | null): void {
+    const box = boxOf(location);
+    if (!box || location?.kind !== 'pdf') return;
+    copyImage(boxPicture(location.value.page, box)).then(
+      () => setNotice('Image copied'),
+      (e: unknown) => {
+        console.warn('marknest: could not copy a box’s picture', e);
+        setNotice('Couldn’t copy the image');
+      },
+    );
+  }
+  const copyBoxText = (a: Annotation) =>
+    attempt(async () => {
+      await navigator.clipboard.writeText(a.quote);
+      setNotice('Copied');
+    });
+  const selectedBox = popover?.mode !== 'new' && selected ? boxOf(parseLocation(selected.location)) : null;
 
   const onDelete = () =>
     run(async () => {
@@ -1809,6 +1837,8 @@ export function ReaderView({
                     onNavigate={navigateFromNotebook}
                     onSaveThought={saveThought}
                     onCopyLink={copyLink}
+                    onCopyBoxImage={(a) => copyBoxImage(parseLocation(a.location))}
+                    onCopyBoxText={copyBoxText}
                     onUnlinkThought={unlinkThought}
                     onDeleteThought={deleteThought}
                     onDeleteAnnotation={deleteAnnotation}
@@ -1935,6 +1965,7 @@ export function ReaderView({
           // A box with no text has only a placeholder quote: nothing to translate or copy.
           onTranslate={translate && !selectedIsBlankBox ? openTranslation : undefined}
           onCopy={selectedIsBlankBox ? undefined : onCopy}
+          onCopyImage={selectedBox && selected ? () => copyBoxImage(parseLocation(selected.location)) : undefined}
           onDelete={onDelete}
           onClose={closePopover}
           // A box with text goes into notes as a picture or as that text; one around no text is always a picture.

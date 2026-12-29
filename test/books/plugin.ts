@@ -44,7 +44,7 @@ export class BooksPlugin extends Plugin {
     });
     await afterPreviousInstance();
     if (this.settings.booksEnabled) this.books.start(this.settings.bookDataFolder);
-    this.reader = new BookReader(this, this.books, { openPdfs: () => this.settings.openPdfsInMarknest });
+    this.reader = new BookReader(this, this.books, { openPdfs: () => this.settings.openPdfsInMarknest, copyBoxOnDraw: () => this.settings.copyBoxImageOnDraw });
     this.reader.load();
     this.ready = this.books.loaded().then((s) => {
       if (s) this.store = s;

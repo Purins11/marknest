@@ -1,8 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/test/pdfBoxMode.test.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths and Marknest’s test plugin (plugin.ts). Left out: the boxes as pictures in book notes, which come
-// with the book notes (stage 8).
+// Changed for Marknest: import paths and Marknest’s test plugin (plugin.ts); a box’s Copy image and Copy text, and the copy right after boxing.
+// Left out: the boxes as pictures in book notes, which come with the book notes (stage 8).
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -185,19 +185,116 @@ describe('box mode in Obsidian (PDF)', () => {
     expect(after.filter((a) => boxOf(parseLocation(a.location)))).toEqual([box]);
   });
 
-  it('a box around no text offers no Copy; one with text does', async () => {
+  it('a box around no text offers Copy image but no Copy text; one with text offers both', async () => {
     const first = await openWalden();
     const bookId = idOf(first.view);
     const blank = await backend().createAnnotation({ bookId, location: pdfLocation({ page: 2, start: 30, end: 30, y: 0.5, box: { x: 0.1, y: 0.5, w: 0.3, h: 0.3 } }), quote: 'Boxed area', color: 'yellow' });
     const text = await backend().createAnnotation({ bookId, location: pdfLocation({ page: 2, start: 3, end: 20, y: 0.25, box: BOX }), quote: 'inside the box', color: 'yellow' });
+    const plain = await backend().createAnnotation({ bookId, location: pdfLocation({ page: 1, start: 0, end: 5 }), quote: 'plain', color: 'green' });
     await reopen(first.view, first.file);
     act(() => fake.emitClick({ id: blank.id, rect: new DOMRect(10, 10, 100, 50) }));
     await screen.findByRole('button', { name: 'Delete' });
     const popover = () => within(screen.getByRole('dialog', { name: 'Annotation actions' }));
-    expect(popover().queryByRole('button', { name: /Copy/ })).toBeNull();
+    expect(popover().queryByRole('button', { name: /Copy text/ })).toBeNull();
+    expect(popover().getByRole('button', { name: 'Copy image' })).toBeTruthy();
     expect(popover().queryByRole('button', { name: /Translate/ })).toBeNull();
     expect(popover().getByRole('button', { name: /^Note/ })).toBeTruthy();
     act(() => fake.emitClick({ id: text.id, rect: new DOMRect(10, 10, 100, 50) }));
-    await waitFor(() => expect(popover().getByRole('button', { name: /Copy/ })).toBeTruthy());
+    await waitFor(() => expect(popover().getByRole('button', { name: /^Copy text/ })).toBeTruthy());
+    expect(popover().getByRole('button', { name: 'Copy image' })).toBeTruthy();
+    // A plain text highlight's copy is just Copy, with no picture.
+    act(() => fake.emitClick({ id: plain.id, rect: new DOMRect(10, 10, 100, 50) }));
+    await waitFor(() => expect(popover().getByRole('button', { name: /^Copy/ }).textContent).toMatch(/^Copy(?! )/));
+    expect(popover().queryByRole('button', { name: 'Copy image' })).toBeNull();
+  });
+
+  describe('Copy image (Marknest)', () => {
+    const write = vi.fn(async (items: { items: Record<string, Promise<Blob> | Blob> }[]) => {
+      for (const it of items) await it.items['image/png'];
+    });
+    class FakeClipboardItem {
+      constructor(readonly items: Record<string, Promise<Blob> | Blob>) {}
+    }
+    async function withClipboard() {
+      const opened = await openWalden();
+      write.mockClear();
+      fake.boxPicture.mockClear();
+      vi.stubGlobal('ClipboardItem', FakeClipboardItem);
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText, write }, configurable: true });
+      return opened;
+    }
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      write.mockReset();
+      write.mockImplementation(async (items) => {
+        for (const it of items) await it.items['image/png'];
+      });
+    });
+
+    it('draws the box from the open PDF and puts it on the clipboard; a failure says so, and the box stays', async () => {
+      const first = await withClipboard();
+      const bookId = idOf(first.view);
+      const a = await backend().createAnnotation({ bookId, location: pdfLocation({ page: 2, start: 3, end: 20, y: 0.25, box: BOX }), quote: 'inside the box', color: 'yellow' });
+      await reopen(first.view, first.file);
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText, write }, configurable: true });
+      act(() => fake.emitClick({ id: a.id, rect: new DOMRect(10, 10, 100, 50) }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Copy image' }));
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(fake.boxPicture).toHaveBeenCalledWith(2, BOX);
+      await screen.findByText('Image copied');
+      write.mockRejectedValueOnce(new Error('NotAllowedError'));
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      act(() => fake.emitClick({ id: a.id, rect: new DOMRect(10, 10, 100, 50) }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Copy image' }));
+      await screen.findByText('Couldn’t copy the image');
+      expect(await backend().listAnnotations(bookId)).toHaveLength(1);
+    });
+
+    it('the notebook’s menu of a box offers Copy image, and Copy text when it has text', async () => {
+      const first = await withClipboard();
+      const bookId = idOf(first.view);
+      await backend().createAnnotation({ bookId, location: pdfLocation({ page: 2, start: 3, end: 20, y: 0.25, box: BOX }), quote: 'inside the box', color: 'yellow' });
+      await backend().createAnnotation({ bookId, location: pdfLocation({ page: 3, start: 30, end: 30, y: 0.5, box: { x: 0.1, y: 0.5, w: 0.3, h: 0.3 } }), quote: 'Boxed area', color: 'blue' });
+      await reopen(first.view, first.file);
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText, write }, configurable: true });
+      const toggle = screen.getByRole('button', { name: 'Notebook' });
+      if (toggle.getAttribute('aria-pressed') !== 'true') fireEvent.click(toggle);
+      const notebook = await screen.findByRole('complementary', { name: 'Notebook' });
+      fireEvent.click(await within(notebook).findByRole('button', { name: 'Actions for highlight on p. 2' }));
+      fireEvent.click(within(notebook).getByRole('menuitem', { name: 'Copy text' }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith('inside the box'));
+      fireEvent.click(within(notebook).getByRole('button', { name: 'Actions for highlight on p. 2' }));
+      fireEvent.click(within(notebook).getByRole('menuitem', { name: 'Copy image' }));
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(fake.boxPicture).toHaveBeenCalledWith(2, BOX);
+      fireEvent.click(within(notebook).getByRole('button', { name: 'Actions for highlight on p. 3' }));
+      expect(within(notebook).getByRole('menuitem', { name: 'Copy image' })).toBeTruthy();
+      expect(within(notebook).queryByRole('menuitem', { name: 'Copy text' })).toBeNull();
+    });
+
+    it('with “Copy the image right after boxing” on, a drawn box is copied at once (even when the copy fails, the box is made); off, it isn’t', async () => {
+      const { view } = await withClipboard();
+      const bookId = idOf(view);
+      const draw = (y: number) => {
+        fireEvent.click(screen.getByRole('button', { name: 'Box an Area' }));
+        act(() => fake.emitBox({ location: pdfLocation({ page: 2, start: 3, end: 20, box: { ...BOX, y } }), quote: `box at ${y}`, rect: new DOMRect(10, 10, 100, 50) }));
+      };
+      draw(0.1);
+      await waitFor(async () => expect(await backend().listAnnotations(bookId)).toHaveLength(1));
+      expect(write).not.toHaveBeenCalled();
+      plugin!.settings.copyBoxImageOnDraw = true;
+      await waitFor(() => expect(fake.boxMode).toBe(false));
+      draw(0.4);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(fake.boxPicture).toHaveBeenCalledWith(2, { ...BOX, y: 0.4 });
+      await screen.findByText('Image copied');
+      await waitFor(async () => expect(await backend().listAnnotations(bookId)).toHaveLength(2));
+      write.mockRejectedValueOnce(new Error('NotAllowedError'));
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await waitFor(() => expect(fake.boxMode).toBe(false));
+      draw(0.7);
+      await screen.findByText('Couldn’t copy the image');
+      await waitFor(async () => expect(await backend().listAnnotations(bookId)).toHaveLength(3));
+    });
   });
 });

@@ -1,4 +1,5 @@
-// The book settings: the books on or off, the vault folder of their data, and whether PDFs open in Marknest. normalizeFolder, the folder
+// The book settings: the books on or off, the vault folder of their data, whether PDFs open in Marknest, and whether a box's
+// picture is copied as it is drawn. normalizeFolder, the folder
 // rules and the message after a move follow the Readside fork's obsidian/src/settings.ts at commit 51f9634
 // (Readside: https://github.com/bilskyi/obsidian-readside).
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
@@ -12,12 +13,14 @@ export interface BookSettings {
   bookDataFolder: string;
   /** "Open PDFs in Marknest": every PDF opens in the reader, unless another plugin (Readside) opens them. */
   openPdfsInMarknest: boolean;
+  /** "Copy the image right after boxing": a PDF box just drawn goes to the clipboard as a picture. */
+  copyBoxImageOnDraw: boolean;
 }
 
-export const BOOK_DEFAULTS: Readonly<BookSettings> = { booksEnabled: false, bookDataFolder: BOOK_FOLDER.data, openPdfsInMarknest: false };
+export const BOOK_DEFAULTS: Readonly<BookSettings> = { booksEnabled: false, bookDataFolder: BOOK_FOLDER.data, openPdfsInMarknest: false, copyBoxImageOnDraw: false };
 
 /** The settings' names in data.json. */
-export const BOOK_KEYS: readonly string[] = [BOOK_SETTING.enabled, BOOK_SETTING.dataFolder, BOOK_SETTING.openPdfs];
+export const BOOK_KEYS: readonly string[] = [BOOK_SETTING.enabled, BOOK_SETTING.dataFolder, BOOK_SETTING.openPdfs, BOOK_SETTING.copyBoxImage];
 
 /** A folder as typed, made a vault path: `/` between parts, no empty, `.` or `..` part, no slash at either end. */
 export const normalizeFolder = (folder: string): string =>
@@ -35,6 +38,7 @@ export function readBookSettings(raw: Record<string, unknown>): BookSettings {
     booksEnabled: raw[BOOK_SETTING.enabled] === true,
     bookDataFolder: typeof folder === 'string' && normalizeFolder(folder) ? normalizeFolder(folder) : BOOK_DEFAULTS.bookDataFolder,
     openPdfsInMarknest: raw[BOOK_SETTING.openPdfs] === true,
+    copyBoxImageOnDraw: raw[BOOK_SETTING.copyBoxImage] === true,
   };
 }
 

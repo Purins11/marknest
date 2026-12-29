@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/test/fakeRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths, and a box's picture (boxPicture).
 import { vi } from 'vitest';
 import { pdfLocation } from '../../src/books/model/location';
 
@@ -25,6 +25,8 @@ export const fake = {
   },
   /** The last box mode the reader asked for (setBoxMode). */
   boxMode: false,
+  /** Marknest: a box's picture for Copy image (boxPicture): a PNG unless a test says otherwise. */
+  boxPicture: vi.fn(async (_page: number, _box: unknown): Promise<Blob | null> => new Blob(['png'], { type: 'image/png' })),
   /** The open renderers' drawn-box listeners: `emitBox` plays the user drawing a box in box mode. */
   boxListeners: new Set<(box: unknown) => void>(),
   emitBox(box: unknown) {
@@ -116,6 +118,9 @@ export class FakePdfRenderer {
   setActiveHighlight() {}
   setBoxMode(on: boolean) {
     fake.boxMode = on;
+  }
+  boxPicture(page: number, box: unknown) {
+    return fake.boxPicture(page, box);
   }
   onBoxDrawn = (cb: (box: unknown) => void) => {
     fake.boxListeners.add(cb);
