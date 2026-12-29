@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/backlinks.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths; Marknest’s links count, and Readside’s too (the same books, the same places); the notes of both plugins’ books are left out; the log names.
+// Changed for Marknest: import paths; Marknest’s links count, and Readside’s too (the same books, the same places); the notes of both plugins’ books are left out; the log names; type assertions TypeScript does not need are gone.
 import { normalizePath, type App, type TFile } from 'obsidian';
 import { PROPERTY } from '../names';
 import type { Backlink } from './features/marginalia/backlinks';
@@ -244,7 +244,7 @@ export class BacklinkIndex {
    * back into the book, so they never count.
    */
   private isMarginNote(note: TFile): boolean {
-    const fm = this.app.metadataCache.getFileCache(note)?.frontmatter as Record<string, unknown> | undefined;
+    const fm = this.app.metadataCache.getFileCache(note)?.frontmatter;
     const set = (v: unknown) => v !== undefined && v !== null && v !== '';
     return set(fm?.[PROPERTY.book]) || set(fm?.['margin-book']);
   }

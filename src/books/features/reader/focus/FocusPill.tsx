@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/focus/FocusPill.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: Type assertions TypeScript does not need are gone.
 import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
 import type { Zoom, ZoomState } from '../../../renderers/types';
 import { CloseIcon, PlusIcon } from '../toolbar/icons';
@@ -93,7 +93,7 @@ export function FocusPill(p: FocusPillProps) {
         onMouseLeave={() => setHovered(false)}
         onFocus={() => setFocusWithin(true)}
         onBlur={(e: FocusEvent<HTMLDivElement>) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusWithin(false);
+          if (!e.currentTarget.contains(e.relatedTarget)) setFocusWithin(false);
         }}
       >
         {page !== null && (

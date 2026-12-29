@@ -1,8 +1,9 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/panels/usePanelLayout.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: the layout is kept in Obsidian's storage for this vault on this device (lib/deviceStorage.ts).
 import { useCallback, useState } from 'react';
+import { readDevice, writeDevice } from '../../lib/deviceStorage';
 
 export interface PanelLayoutOptions {
   openKey: string;
@@ -13,20 +14,8 @@ export interface PanelLayoutOptions {
 }
 
 // Storage can be missing or throw (private mode, cleared site data): the layout just isn't remembered.
-function read(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-function write(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // not remembered; nothing else depends on it
-  }
-}
+const read = readDevice;
+const write = writeDevice;
 
 /** A side panel's open state and width, remembered per device. Pass a module-level options object. */
 export function usePanelLayout({ openKey, widthKey, min, max, defaultWidth }: PanelLayoutOptions) {

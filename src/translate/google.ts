@@ -127,7 +127,7 @@ export class GoogleTranslator implements TranslateProvider {
     if (!key) throw new TranslateError('noKey', GOOGLE_NO_KEY);
     const body: Record<string, unknown> = { q: [text], target: to, format: 'text' };
     if (from) body.source = from;
-    const request = this.deps.request ?? (requestUrl as unknown as GoogleRequest);
+    const request = this.deps.request ?? requestUrl;
     let res: RequestUrlResponse;
     try {
       // throw: false, so an HTTP error comes back as a status; anything thrown is the connection.

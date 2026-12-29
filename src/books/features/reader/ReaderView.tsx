@@ -2,7 +2,7 @@
 // at commit 51f9634: src/features/reader/ReaderView.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, the container name in a comment, the notebook's back button (onBack), a PDF box's Copy image and Copy text (copied right after boxing, with copyBoxOnDraw),
-// no page menu on a touch long-press (the selection and its handles come first), and Copy quote with link under the popover's ….
+// no page menu on a touch long-press (the selection and its handles come first), and Copy quote with link under the popover's …; a reload of the thoughts is let run on its own (void).
 import { backend } from '../../lib/backend';
 import { buildMarginUrl, parseMarginUrl } from '../../lib/deeplink';
 import { ariaKeys, isEditable, keyText, modKey, type ReaderCommand, shortcutKey } from '../../lib/keys';
@@ -272,7 +272,7 @@ export function ReaderView({
   useEffect(() => {
     if (externalEdits === seenEdits.current) return;
     seenEdits.current = externalEdits;
-    reloadThoughts();
+    void reloadThoughts();
     reloadAnnotations().catch(() => {});
   }, [externalEdits, reloadThoughts, reloadAnnotations]);
   // The first thought ever made retires the first-run hint for good (on this device), whichever way it was made.

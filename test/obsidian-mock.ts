@@ -16,3 +16,6 @@ export function getLanguage(): string {
 export class PluginSettingTab {}
 export class Setting {}
 export class SecretComponent {}
+
+/** Windows, as jsdom was taken to be before: Ctrl chords. */
+export const Platform = { isMacOS: false, isIosApp: false, isMobile: false, isDesktop: true };

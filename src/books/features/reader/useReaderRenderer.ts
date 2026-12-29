@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/useReaderRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, the log names, and a PDF box's picture (boxPicture).
+// Changed for Marknest: import paths, the log names, a PDF box's picture (boxPicture), and the async work of a
+// re-anchor and of the last place's save is let run on its own (the renderer's callbacks return nothing).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { debounce } from '../../lib/debounce';
@@ -287,14 +288,16 @@ export function useReaderRenderer(
     r.setZoom(initialZoom);
     const subs = [
       // Re-anchor highlights whose stored offsets no longer match their quote.
-      r.onAnchorMismatch(async (a) => {
-        try {
-          const loc = await r.findQuote(a.quote, a.location);
-          if (!alive) return;
-          await handlersRef.current.onReanchor(a.id, loc ? { location: loc, unanchored: false } : { unanchored: true });
-        } catch (e) {
-          if (alive) handlersRef.current.onError(String(e));
-        }
+      r.onAnchorMismatch((a) => {
+        void (async () => {
+          try {
+            const loc = await r.findQuote(a.quote, a.location);
+            if (!alive) return;
+            await handlersRef.current.onReanchor(a.id, loc ? { location: loc, unanchored: false } : { unanchored: true });
+          } catch (e) {
+            if (alive) handlersRef.current.onError(String(e));
+          }
+        })();
       }),
       r.onSelection((sel) => handlersRef.current.onSelection(sel)),
       r.onHighlightClick((hit) => handlersRef.current.onHighlightClick(hit)),
@@ -366,7 +369,7 @@ export function useReaderRenderer(
       // queues a save: closing records the reading line's place (keep-max progress is the backend's).
       const closingInside = book.format === 'epub' && !savePending && sectionCount > 0;
       saveLocation.flush();
-      if (closingInside) saveEpubPlace(null, null);
+      if (closingInside) void saveEpubPlace(null, null);
       saveZoom.flush();
       r.close();
       rendererRef.current = null;

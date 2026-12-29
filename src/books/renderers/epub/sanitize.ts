@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/renderers/epub/sanitize.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths; type assertions TypeScript does not need are gone.
 import { EPUB_TEXT_MODEL } from '../../model/location';
 import type { BookBudget } from './budget';
 import { parseXhtml, type EpubPackage } from './epubPackage';
@@ -102,6 +102,7 @@ const INT_RE = /^-?\d{1,6}$/;
 const isHtml = (el: Element) => el.namespaceURI === XHTML_NS || el.namespaceURI === null;
 
 /** Browsers ignore ASCII whitespace and control characters inside URLs (`java\tscript:`). */
+// eslint-disable-next-line no-control-regex -- the control characters a browser skips in a URL are what this removes
 const squash = (s: string) => s.replace(/[\u0000-\u0020\u007f]+/g, '');
 
 function plainAttr(el: Element, name: string): string | null {
@@ -148,7 +149,7 @@ export function sanitizeSection(xhtml: string, ctx: SanitizeContext): SanitizedS
   const html = parsed.documentElement;
   const body =
     Array.from(html.children).find((c) => c.localName.toLowerCase() === 'body' && isHtml(c)) ??
-    (parsed as Document).body ??
+    parsed.body ??
     null;
   const head = Array.from(html.children).find((c) => c.localName.toLowerCase() === 'head' && isHtml(c)) ?? null;
 

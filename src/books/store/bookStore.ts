@@ -4,12 +4,12 @@
 // Changed for Marknest: import paths, the text shown when a change can't be saved, the log names, the index key of a missing book,
 // parseIndex, parseBookFile, localDay and ORPHAN exported (for the import from Readside), and a swept book whose PDF or EPUB
 // is still at its path not reported (another device's book: the index is each device's own), and onChange says whether a change
-// came from the book's file on disk (the book notes wait longer for another device's).
+// came from the book's file on disk (the book notes wait longer for another device's); flush waits on promises only; type assertions TypeScript does not need are gone.
 import { parseLocation, spotOf } from '../model/location';
 import { displayTitle } from '../model/titles';
 import type { BookEntry } from '../model/types';
 import { BookFileMissing, MarginError, notFound } from './errors';
-import { copyBooksFolder, type BooksMoved, type MoveAdapter } from './booksFolder';
+import { copyBooksFolder, type BooksMoved } from './booksFolder';
 import { mergeBooks, sameContent } from './mergeBook';
 import { COVER_EXTENSIONS, type BookFile, type BookSummary, type CoverChoice, type CoverExt, type IndexEntry, type IndexFile, type StoreAdapter } from './types';
 
@@ -93,7 +93,7 @@ export function validSummary(v: unknown): BookSummary | null {
   if (!plainObject(thoughtsByMonth) || !Object.values(thoughtsByMonth).every(finite)) return null;
   if (typeof updatedAt !== 'string') return null;
   const out: BookSummary = { title, progress, page, annotationCount, thoughtCount, thoughtsByMonth: { ...(thoughtsByMonth as Record<string, number>) }, updatedAt };
-  if (pageCount !== undefined) out.pageCount = pageCount as number;
+  if (pageCount !== undefined) out.pageCount = pageCount;
   return out;
 }
 
@@ -267,7 +267,7 @@ export function parseIndex(json: string): IndexFile | null {
       if (!e || typeof e !== 'object' || typeof e.bookId !== 'string' || typeof e.fingerprint !== 'string') return null;
       // A summary is only a cache of the book file: a bad one is dropped (the entry stays) and fills in again.
       // A bad cover choice or thumbnail record is dropped the same way: the cover is automatic again.
-      const { summary, cover, thumb, ...rest } = e as IndexEntry;
+      const { summary, cover, thumb, ...rest } = e;
       const entry: IndexEntry = rest;
       if ('summary' in e) {
         const valid = validSummary(summary);
@@ -1057,17 +1057,17 @@ export class BookStore {
   async flush(bookId?: string): Promise<void> {
     // A book still loading has mutations waiting on it: let them apply, then write them below.
     const loads = bookId ? [this.loading.get(bookId)] : [...this.loading.values()];
-    await Promise.all(loads.map((p) => p?.then(() => undefined, () => undefined)));
+    await Promise.all(loads.map((p) => (p ? p.then(() => undefined, () => undefined) : Promise.resolve())));
     const ids = bookId ? [bookId] : [...this.slots.keys()];
     await Promise.all(
       ids.map((id) => {
         const slot = this.slots.get(id);
-        if (!slot) return undefined;
+        if (!slot) return Promise.resolve();
         if (slot.timer) {
           clearTimeout(slot.timer);
           slot.timer = null;
         }
-        return slot.batch.length || slot.writing ? this.drain(id, slot) : undefined;
+        return slot.batch.length || slot.writing ? this.drain(id, slot) : Promise.resolve();
       }),
     );
     // The summaries those writes (and earlier ones) left waiting, position-only ones too: into the index now.
@@ -1110,7 +1110,7 @@ export class BookStore {
       try {
         await Promise.all([...this.inflight].map((w) => w.catch(() => undefined)));
         const stamp = this.now().toISOString().replace(/[:.]/g, '-');
-        const moved = await copyBooksFolder(this.adapter as MoveAdapter, this.booksRoot, to, stamp);
+        const moved = await copyBooksFolder(this.adapter, this.booksRoot, to, stamp);
         await commit();
         this.booksRoot = to;
         return moved;

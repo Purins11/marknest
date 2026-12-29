@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/lib/keys.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: a non-ASCII key is told by \p{ASCII}, not a range of control characters; a needless escape is gone.
 export type ReaderCommand =
   | 'toggleNotebook'
   | 'newThought'
@@ -96,7 +96,7 @@ export const inPageArea = (t: EventTarget | null): boolean =>
  * Ukrainian layout's "е" on the T key is "t" and AZERTY's "é" on the 2 key is "2".
  */
 export function shortcutKey(e: Pick<KeyboardEvent, 'key' | 'code'>): string {
-  if (!/[^\x00-\x7f]/.test(e.key)) return e.key;
+  if (!/[^\p{ASCII}]/u.test(e.key)) return e.key;
   const m = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(e.code ?? '');
   if (!m) return e.key;
   return m[1] ? m[1].toLowerCase() : m[2];
@@ -117,7 +117,7 @@ const ARROW_OWNERS =
   '.pdf-tb, [role="menu"], [role="menubar"], [role="listbox"], [role="tree"], [role="grid"], [role="tablist"], [role="radiogroup"], [role="slider"], [role="toolbar"], [role="dialog"]';
 
 /** ASCII punctuation that is no other reader chord's key. */
-const OTHER_PUNCTUATION = /^[!-\/:-@[-`{-~]$/;
+const OTHER_PUNCTUATION = /^[!-/:-@[-`{-~]$/;
 const CHORD_KEYS = new Set(['.', '\\', '=', '+', '-', '_']);
 
 /**
@@ -151,7 +151,7 @@ export function readerCommand(e: KeyLike): ReaderCommand | null {
     // An ASCII key decides (Dvorak, AZERTY: the key labelled F is ⌘F wherever it sits, and AZERTY's
     // "," on the QWERTY M position is not M). Only a non-ASCII key (e.g. Ukrainian) falls back to the
     // physical QWERTY position.
-    const ascii = !/[^\x00-\x7f]/.test(e.key);
+    const ascii = !/[^\p{ASCII}]/u.test(e.key);
     const is = (letter: string) => (ascii ? k === letter : e.code === `Key${letter.toUpperCase()}`);
     if (!e.shiftKey && (e.key === '\\' || e.code === 'Backslash')) return 'toggleNotebook';
     if (e.shiftKey && is('m')) return 'newThought';

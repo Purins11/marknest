@@ -9,7 +9,7 @@
 // (Google, as for notes: no downloads); the book notes through notes/bookNotes.ts, with the pictures of PDF boxes,
 // which the reader's list shows too; the shelf and covers in shelf/bookShelf.ts, which loads pdf.js and reads books
 // through the reader (loadPdf, readBytes), and which the reader's Shelf button opens; a box's picture can be
-// copied; Marknest in what the user reads; Readside's links open in Marknest while Readside is off (readsideLinks.ts).
+// copied; Marknest in what the user reads; Readside's links open in Marknest while Readside is off (readsideLinks.ts); type assertions TypeScript does not need are gone.
 import {
   FileView,
   loadPdfJs,
@@ -758,7 +758,7 @@ function requestedPage(leaf: WorkspaceLeaf): number | null {
     const m = typeof v === 'string' ? /[#&]page=(\d+)/.exec(v) : null;
     return m ? Number(m[1]) : null;
   };
-  const state = (leaf.getViewState().state ?? {}) as Record<string, unknown>;
+  const state = leaf.getViewState().state ?? {};
   const eState = (leaf.getEphemeralState() ?? {}) as Record<string, unknown>;
   for (const s of [eState, state]) {
     const page = typeof s.page === 'number' ? s.page : fromSubpath(s.subpath);

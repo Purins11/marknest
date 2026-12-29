@@ -69,8 +69,8 @@ function hunksOf(lines: readonly string[]): { hunks: Hunk[]; stray: number[] } {
     } else if (open && BASE_RE.test(line)) open.base = i;
     else if (open && SEP_RE.test(line)) open.sep = i;
     else if (open && END_RE.test(line)) {
-      if ((open as Hunk).sep >= 0) hunks.push({ ...(open as Hunk), end: i });
-      else stray.push((open as Hunk).start, i);
+      if (open.sep >= 0) hunks.push({ ...open, end: i });
+      else stray.push(open.start, i);
       open = null;
     } else if (BASE_RE.test(line) || END_RE.test(line)) stray.push(i);
   });

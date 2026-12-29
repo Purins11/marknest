@@ -7,7 +7,7 @@
 // openShelf, the CoverManager it builds).
 // Readside: https://github.com/bilskyi/obsidian-readside. Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // The records of the chosen covers, and how they reach each device's index, and the Inbox marks' files are
-// Marknest's own.
+// Marknest's own. A cover picture taken away goes where the user's deletion setting says (FileManager.trashFile).
 import { Notice, type Plugin, type TAbstractFile, type TFile } from 'obsidian';
 import { COMMAND } from '../../names';
 import { ensureFolders } from '../boxImages/boxImages';
@@ -148,7 +148,7 @@ export class BookShelf implements StoreWatcher {
         },
         remove: async (path) => {
           const file = this.app.vault.getFileByPath(path);
-          if (file) await this.app.vault.trash(file, true);
+          if (file) await this.app.fileManager.trashFile(file);
         },
       },
       vaultImage: (path) => {

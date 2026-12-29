@@ -671,7 +671,7 @@ export class ReadingSession {
     requestAnimationFrame(() => {
       if (p && this.state.popover === p) {
         const rect = p.kind === 'new' ? selectionRect(p.range) : this.boxRect(p.id);
-        if (rect) this.setUi({ ...this.state, popover: { ...p, rect } as PopoverState });
+        if (rect) this.setUi({ ...this.state, popover: { ...p, rect } });
       }
       if (c && this.state.card === c) {
         const rect = c.id ? this.boxRect(c.id) : c.range ? selectionRect(c.range) : null;

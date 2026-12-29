@@ -1,9 +1,11 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/marginalia/MarginHint.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and the key it keeps in localStorage (Marknest’s, src/names.ts).
+// Changed for Marknest: import paths, and the key it keeps (Marknest’s, src/names.ts), in Obsidian's storage for
+// this vault on this device (lib/deviceStorage.ts).
 import { useCallback, useEffect, useId, useState, type CSSProperties } from 'react';
 import { STORAGE } from '../../../names';
+import { readDevice, writeDevice } from '../../lib/deviceStorage';
 import { coarsePointer } from '../../lib/floating';
 import { isMacPlatform, keyText } from '../../lib/keys';
 
@@ -20,18 +22,11 @@ export const HINT_KEYS_TOUCH = 'The + in the toolbar adds one at the reading lin
 
 // Storage can be missing or throw (private mode, cleared site data): then the hint is dismissed for this session only.
 function readDismissed(): boolean {
-  try {
-    return localStorage.getItem(HINT_DISMISSED_KEY) === '1';
-  } catch {
-    return false;
-  }
+  return readDevice(HINT_DISMISSED_KEY) === '1';
 }
 function writeDismissed(): void {
-  try {
-    localStorage.setItem(HINT_DISMISSED_KEY, '1');
-  } catch {
-    // not remembered; the hint stays hidden until the reader reopens
-  }
+  // Not remembered when the storage refuses: the hint stays hidden until the reader reopens.
+  writeDevice(HINT_DISMISSED_KEY, '1');
 }
 
 /** Mounted hints, told when the hint is retired elsewhere (the first thought made in the reader). */

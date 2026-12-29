@@ -1,10 +1,10 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/store/hash.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: Type assertions TypeScript does not need are gone.
 /** Lowercase hex SHA-256 (crypto.subtle). The input is copied, so typed arrays from any realm work. */
 export async function sha256Hex(data: string | ArrayBuffer | Uint8Array): Promise<string> {
-  const view = typeof data === 'string' ? new TextEncoder().encode(data) : ArrayBuffer.isView(data) ? (data as Uint8Array) : new Uint8Array(data);
+  const view = typeof data === 'string' ? new TextEncoder().encode(data) : ArrayBuffer.isView(data) ? data : new Uint8Array(data);
   const copy = new Uint8Array(view.byteLength);
   copy.set(view);
   const digest = await crypto.subtle.digest('SHA-256', copy);

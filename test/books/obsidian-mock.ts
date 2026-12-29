@@ -227,6 +227,12 @@ export class FileManager {
   async renameFile(file: TAbstractFile, newPath: string): Promise<void> {
     await this.vault.rename(file, newPath);
   }
+  /** Test helper: what trashFile() took away (where it goes is the user's setting, not the caller's). */
+  trashedFiles: string[] = [];
+  async trashFile(file: TAbstractFile): Promise<void> {
+    this.trashedFiles.push(file.path);
+    await this.vault.delete(file);
+  }
 }
 
 export interface MockLinkCache {

@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/linkSuggest.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths, and a session's file list is kept beside it (sessionFiles), typed, not cast.
 import { getAllTags, prepareFuzzySearch, type App, type TFile } from 'obsidian';
 import { MAX_SUGGESTIONS, type LinkSuggestion, type LinkSuggestSession } from './features/notebook/linkSuggest';
 
@@ -21,11 +21,14 @@ const escapeLinkText = (s: string) => s.replace(/[[\]\\]/g, (c) => `\\${c}`);
  * note whose name holds a character a wikilink can't carry (`# | ^ [ ]`) gets a Markdown link instead.
  * The vault's file list is read once per `[[` (kept in `session`), not on every keystroke.
  */
+/** Each `[[`'s file list, read once (a session is one `[[`, kept by the editor while it is typed). */
+const sessionFiles = new WeakMap<LinkSuggestSession, TFile[]>();
+
 export function suggestNotes(app: App, query: string, limit = MAX_SUGGESTIONS, session?: LinkSuggestSession): LinkSuggestion[] {
-  let files = session?.files as TFile[] | undefined;
+  let files = session ? sessionFiles.get(session) : undefined;
   if (!files) {
     files = app.vault.getMarkdownFiles();
-    if (session) session.files = files;
+    if (session) sessionFiles.set(session, files);
   }
   const q = query.trim();
   let ranked: TFile[];

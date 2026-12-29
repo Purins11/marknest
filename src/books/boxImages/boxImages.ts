@@ -6,7 +6,7 @@
 // again; the width a note shows it at comes from its pixels, the same on every device; only this device's own pictures
 // are on record, in this vault's storage on this device (never synced), and only those are ever tidied; a box whose
 // picture is not here yet can be left undrawn (draw: false), for the device that made the box; and tidying says when it
-// should look again.
+// should look again; type assertions TypeScript does not need are gone.
 import { TFile, type App, type Vault } from 'obsidian';
 import { BOOK_FOLDER, STORAGE } from '../../names';
 import { boxShownAs } from '../lib/boxes';
@@ -445,7 +445,7 @@ export class BoxImages {
       if (text === null) return null;
       const v = JSON.parse(text) as Partial<BookFile>;
       if (v.version !== 1 || !v.book || v.book.id !== bookId || !Array.isArray(v.annotations)) return null;
-      return new Map((v.annotations as Annotation[]).map((a) => [a.id, a]));
+      return new Map(v.annotations.map((a) => [a.id, a]));
     } catch {
       return null;
     }
@@ -465,6 +465,8 @@ export class BoxImages {
     if (await this.mentioned(file, notePath)) return 'kept';
     if (this.closed()) return 'kept';
     try {
+      // The tidy runs on its own, with no one asked: the picture goes to the system trash, never deleted outright
+      // (FileManager.trashFile would follow a setting that deletes for good).
       await vault.trash(file, true);
       this.index = null;
       return 'trashed';

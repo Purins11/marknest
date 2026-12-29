@@ -1,11 +1,10 @@
 import { getLanguage, MarkdownView, normalizePath, Notice, Platform, Plugin, TFile, type WorkspaceLeaf } from 'obsidian';
 import { confirmModal } from './books/confirmModal';
 import { BookFeature } from './books/feature';
-import type { ImportAdapter } from './books/importReadside';
+import { useVaultStorage } from './books/lib/deviceStorage';
 import { afterPreviousInstance, BookReader } from './books/reader';
 import { BookShelf } from './books/shelf/bookShelf';
 import { noteFolderError, readBookSettings } from './books/settings';
-import type { MoveAdapter } from './books/store/booksFolder';
 import { BOOK_FOLDER, COMMAND } from './names';
 import { NOTEBOOK_BUTTON, showNotebookCount } from './notebook/headerButton';
 import { NotebookHub } from './notebook/hub';
@@ -123,11 +122,13 @@ export default class MarknestPlugin extends Plugin {
   };
 
   async onload(): Promise<void> {
+    // What the reader remembers on this device is kept per vault (the browser's storage is every vault's).
+    useVaultStorage(this.app);
     const data: unknown = await this.loadData();
     this.settings = readSettings(data, targetFor(getLanguage()));
     this.otherData = otherSettings(data);
     this.books = new BookFeature({
-      adapter: this.app.vault.adapter as MoveAdapter & ImportAdapter,
+      adapter: this.app.vault.adapter,
       root: normalizePath(`${this.app.vault.configDir}/plugins/${this.manifest.id}`),
       configDir: this.app.vault.configDir,
       pathExists: (p) => this.app.vault.getAbstractFileByPath(p) !== null,
@@ -377,6 +378,7 @@ export default class MarknestPlugin extends Plugin {
   }
 
   onunload(): void {
+    useVaultStorage(null);
     for (const s of this.sessions.values()) this.endSession(s);
     this.sessions.clear();
     for (const el of this.actions) el.remove();

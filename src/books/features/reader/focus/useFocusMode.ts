@@ -1,27 +1,21 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/focus/useFocusMode.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: the key it keeps in localStorage (Marknest’s, src/names.ts).
+// Changed for Marknest: the key it keeps (Marknest’s, src/names.ts), in Obsidian's storage for this vault on this
+// device (lib/deviceStorage.ts).
 import { useCallback, useState } from 'react';
 import { STORAGE } from '../../../../names';
+import { readDevice, writeDevice } from '../../../lib/deviceStorage';
 
 /** Focus mode's last state, per device. */
 export const FOCUS_KEY = STORAGE.focus;
 
 // Storage can be missing or throw (private mode, cleared site data): the state just isn't remembered.
 function read(): boolean {
-  try {
-    return localStorage.getItem(FOCUS_KEY) === 'true';
-  } catch {
-    return false;
-  }
+  return readDevice(FOCUS_KEY) === 'true';
 }
 function write(on: boolean): void {
-  try {
-    localStorage.setItem(FOCUS_KEY, String(on));
-  } catch {
-    // not remembered; nothing else depends on it
-  }
+  writeDevice(FOCUS_KEY, String(on));
 }
 
 /** Focus mode on or off, remembered per device (not per book). */

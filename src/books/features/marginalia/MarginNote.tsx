@@ -2,7 +2,7 @@
 // at commit 51f9634: src/features/marginalia/MarginNote.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: pressing a button in the note's bar doesn't focus the note yet (the click does),
-// so the note doesn't move to its line under the pointer before the click lands.
+// so the note doesn't move to its line under the pointer before the click lands; type assertions TypeScript does not need are gone.
 import {
   useContext,
   useEffect,
@@ -178,7 +178,7 @@ export function MarginNote({
     setWantFocus(false);
   };
   const onFocus = (e: FocusEvent<HTMLElement>) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocus(true);
+    if (!e.currentTarget.contains(e.relatedTarget)) setFocus(true);
   };
   const onBlur = (e: FocusEvent<HTMLElement>) => {
     // The window itself lost focus (⌘Tab, another app): the reader hasn't left the note, and the focused
@@ -196,7 +196,7 @@ export function MarginNote({
       }
       return;
     }
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) leave();
+    if (!e.currentTarget.contains(e.relatedTarget)) leave();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === 'Escape' && !e.defaultPrevented && onEscape) {

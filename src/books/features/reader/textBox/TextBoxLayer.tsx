@@ -2,7 +2,8 @@
 // at commit 51f9634: src/features/reader/textBox/TextBoxLayer.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, and a box being written in looks again when its scroller is resized (Obsidian on
-// a phone makes room for the keyboard by shrinking the app; the visual viewport stays as it was).
+// a phone makes room for the keyboard by shrinking the app; the visual viewport stays as it was), and the box clears
+// its height before measuring (the stylesheet's auto) instead of writing auto.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { movedBox, resizedBox, sameBox, textParts, type TextBoxPlace } from '../../../lib/textBoxes';
@@ -422,7 +423,8 @@ function TextBoxInput({
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.height = 'auto';
+    // Cleared, the stylesheet's auto height lets the box shrink before it is measured again.
+    el.style.height = '';
     el.style.height = `${el.scrollHeight}px`;
     // onResize is the box's keep, which reads refs only.
     onResize?.();

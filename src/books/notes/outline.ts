@@ -1,13 +1,13 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/mirror/outline.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, the book notes' name, and Marknest's name in the warning.
+// Changed for Marknest: import paths, the book notes' name, and Marknest's name in the warning; type assertions TypeScript does not need are gone.
 import { epubLocation } from '../model/location';
 import type { Format, OutlineEntry } from '../model/types';
 import { openEpub, type EpubPackage, type EpubTocEntry } from '../renderers/epub/epubPackage';
 import { sanitizeSection } from '../renderers/epub/sanitize';
 import { pointToOffset } from '../renderers/pdf/textOffsets';
-import { normalizeOutline, type OutlineDoc, type RawOutlineNode } from '../renderers/pdf/pdfOutline';
+import { normalizeOutline, type RawOutlineNode } from '../renderers/pdf/pdfOutline';
 import { pdfjsDocOptions, type PdfjsLib } from '../renderers/pdf/pdfjsProvider';
 
 /**
@@ -98,7 +98,7 @@ export class OutlineCache {
     const doc = await this.lib().getDocument({ ...pdfjsDocOptions(), data }).promise;
     try {
       const raw = (await doc.getOutline()) as unknown as RawOutlineNode[] | null;
-      return await normalizeOutline(doc as unknown as OutlineDoc, raw);
+      return await normalizeOutline(doc, raw);
     } finally {
       void doc.destroy();
     }
