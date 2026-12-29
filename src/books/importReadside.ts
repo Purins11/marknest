@@ -5,13 +5,17 @@
 // same id) is merged with Marknest's copy the way two devices' copies are (store/mergeBook.ts), so nothing
 // deleted on either side comes back, and where the reader was comes from Readside, the one in use. The book
 // files are written first and the index last, so an import cut short leaves Marknest's index as it was, and the
-// next one finishes it. Once everything is in, an import writes nothing.
-// Marknest's own code; the files it reads and writes are in Readside's formats (store/types.ts).
+// next one finishes it. Once everything is in, an import writes nothing. A cover chosen in Readside is saved
+// where every device has it, in the book data folder's covers/ (covers/coverRecords.ts), with the picture
+// pasted as the cover; a book Readside has no choice for keeps Marknest's.
+// Marknest's own code; the files it reads and writes are in Readside's formats (store/types.ts), except the
+// records of chosen covers, which are Marknest's.
+import { coversDirOf, parseRecord, recordText, sameCover } from './covers/coverRecords';
 import { bookFolderError, normalizeFolder } from './settings';
 import { booksDirOf, under } from './store/booksFolder';
 import { localDay, ORPHAN, parseBookFile, parseIndex, summarize } from './store/bookStore';
 import { mergeBooks, sameContent, stableJson, tombstonesOf } from './store/mergeBook';
-import type { BookFile, IndexEntry, IndexFile, StoreAdapter } from './store/types';
+import type { BookFile, CoverChoice, IndexEntry, IndexFile, StoreAdapter } from './store/types';
 
 /** Readside's plugin id: its folder is `<config folder>/plugins/readside`. */
 export const READSIDE_ID = 'readside';
@@ -27,7 +31,7 @@ export interface ImportAdapter extends StoreAdapter {
 export interface ImportPlaces {
   /** Obsidian's config folder (`app.vault.configDir`). */
   configDir: string;
-  /** Marknest's plugin folder: its index, backups and covers. */
+  /** Marknest's plugin folder: its index, backups and first-page thumbnails. */
   root: string;
   /** Marknest's books folder in use (`<data folder>/books`). */
   booksDir: string;
@@ -64,8 +68,11 @@ export interface PlannedBook {
   before?: string;
   /** Highlights and thoughts of Readside's that Marknest doesn't have yet (nor has deleted). */
   added: { annotations: number; thoughts: number };
-  /** A pasted cover picture to copy, from Readside's folder to Marknest's. */
-  cover?: { from: string; to: string };
+  /**
+   * Readside's cover choice, when Marknest's saved one differs (`record`) or its pasted picture isn't in the book
+   * data folder yet (`picture`: from Readside's folder to Marknest's covers/).
+   */
+  cover?: { choice: CoverChoice; record: boolean; picture?: { from: string; to: string } };
 }
 
 export interface ImportPlan {
@@ -248,11 +255,18 @@ export async function planImport(adapter: StoreAdapter, places: ImportPlaces): P
     entry.summary = { ...summarize(final), ...(pageCount !== undefined ? { pageCount } : {}) };
     if (prev?.thumb && prev.fingerprint === entry.fingerprint) entry.thumb = prev.thumb;
     let cover: PlannedBook['cover'];
+    let picture: { from: string; to: string } | undefined;
     if (e.cover?.kind === 'pasted') {
       const coverFrom = `${rs.root}/covers/${id}-custom.${e.cover.ext}`;
-      const coverTo = `${places.root}/covers/${id}-custom.${e.cover.ext}`;
       if (!(await adapter.exists(coverFrom))) delete entry.cover;
-      else if (!(stableJson(prev?.cover) === stableJson(e.cover) && (await adapter.exists(coverTo)))) cover = { from: coverFrom, to: coverTo };
+      else picture = { from: coverFrom, to: `${coversDirOf(places.booksDir)}/${id}-custom.${e.cover.ext}` };
+    }
+    if (entry.cover) {
+      const recordPath = `${coversDirOf(places.booksDir)}/${id}.json`;
+      const saved = (await adapter.exists(recordPath)) ? parseRecord(await adapter.read(recordPath), id) : undefined;
+      const record = !sameCover(saved, entry.cover);
+      if (picture && !record && (await adapter.exists(picture.to))) picture = undefined;
+      if (record || picture) cover = { choice: entry.cover, record, ...(picture ? { picture } : {}) };
     }
     for (const k of mine) delete next.entries[k];
     next.entries[key] = entry;
@@ -276,8 +290,8 @@ export const nothingToImport = (plan: ImportPlan): boolean =>
 
 /**
  * Carries out a plan made with the store off: Marknest's book files (a backup first of each one that changes),
- * the pasted covers, then its index. Nothing is written in Readside's folders. A book file that appeared since
- * the plan (Obsidian Sync) is merged with, never overwritten.
+ * the chosen covers and their pasted pictures, then its index. Nothing is written in Readside's folders. A book
+ * file that appeared since the plan (Obsidian Sync) is merged with, never overwritten.
  */
 export async function applyImport(adapter: ImportAdapter, plan: ImportPlan, places: ImportPlaces, now: Date = new Date()): Promise<void> {
   const mine = (path: string) => {
@@ -315,9 +329,14 @@ export async function applyImport(adapter: ImportAdapter, plan: ImportPlan, plac
       await write(path, JSON.stringify(b.result, null, 2));
     }
     if (b.cover) {
-      await folder(`${places.root}/covers`);
-      if (await adapter.exists(mine(b.cover.to))) await adapter.remove(b.cover.to);
-      await adapter.copy(b.cover.from, b.cover.to);
+      const covers = coversDirOf(plan.booksDir);
+      await folder(mine(covers));
+      const picture = b.cover.picture;
+      if (picture) {
+        if (await adapter.exists(mine(picture.to))) await adapter.remove(picture.to);
+        await adapter.copy(picture.from, picture.to);
+      }
+      if (b.cover.record) await write(`${covers}/${b.bookId}.json`, recordText(b.bookId, b.cover.choice, now.toISOString()));
     }
   }
   if (plan.indexChanged) await write(`${places.root}/index.json`, JSON.stringify(plan.index, null, 2));

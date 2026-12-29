@@ -7,11 +7,14 @@ import { describe, expect, it } from 'vitest';
  * among the book code; every other file under src/books and test/books is adapted.
  */
 const OWN = new Set([
+  'src/books/covers/coverRecords.ts',
   'src/books/env.d.ts',
   'src/books/feature.ts',
   'src/books/importReadside.ts',
   'src/books/settings.ts',
+  'src/books/shelf/bookShelf.ts',
   'test/books/bookSettings.test.ts',
+  'test/books/coverRecords.test.tsx',
   'test/books/feature.test.ts',
   'test/books/importReadside.test.ts',
   'test/books/noteWriter.test.ts',

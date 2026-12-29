@@ -7,7 +7,9 @@
 // the first PDF; PDFs are claimed only once every plugin has loaded, and never from another plugin; .epub the
 // same way, while the books are on (Obsidian has no EPUB viewer); translation through the plugin's translate host
 // (Google, as for notes: no downloads); the book notes through notes/bookNotes.ts, with the pictures of PDF boxes,
-// which the reader's list shows too; no shelf or covers yet; a box's picture can be copied; Marknest in what the user reads.
+// which the reader's list shows too; the shelf and covers in shelf/bookShelf.ts, which loads pdf.js and reads books
+// through the reader (loadPdf, readBytes), and which the reader's Shelf button opens; a box's picture can be
+// copied; Marknest in what the user reads.
 import {
   FileView,
   loadPdfJs,
@@ -153,6 +155,10 @@ export class BookReader implements StoreWatcher {
   private readonly keptInViewer = new WeakMap<WorkspaceLeaf, string>();
   /** The split leaf backlinks open in (reused while it is still in the workspace). */
   private backlinkLeaf: WorkspaceLeaf | null = null;
+  /** Opens the shelf (set by the shelf as it loads). */
+  showShelf: (() => void) | null = null;
+  /** Told when a book has opened: its cover is made in the background (set by the shelf). */
+  bookOpened: ((bookId: string) => void) | null = null;
   /** Where vault notes link into open books; idle until a view watches one. */
   backlinks: BacklinkIndex | null = null;
   /** The book notes (spec §6), when the plugin has them. */
@@ -194,6 +200,8 @@ export class BookReader implements StoreWatcher {
       }
       // For the order of recent books; a failure here does not stop the book opening.
       await store.markOpened(file.path).catch((e) => console.warn('marknest: could not record the open', e));
+      // Its cover, later and in the background (skipped when the thumbnail is from this content).
+      this.bookOpened?.(f.book.id);
       return f.book;
     },
     book: (bookId) => {
@@ -247,7 +255,9 @@ export class BookReader implements StoreWatcher {
         state: link.line !== undefined ? { scroll: link.line } : undefined,
       });
     },
-    // Kept in the index summary, never in the book file (for the shelf, later).
+    // The reader's Shelf button and the tab header's action (the shelf, shelf/bookShelf.ts, sets showShelf).
+    openShelf: () => this.showShelf?.(),
+    // Kept in the index summary, never in the book file (the shelf's "p. N of M").
     pageCount: (bookId, pageCount) => this.store?.setPageCount(bookId, pageCount),
     viewStarted: (view) => void this.views.add(view),
     viewEnded: (view) => void this.views.delete(view),
@@ -547,7 +557,8 @@ export class BookReader implements StoreWatcher {
     return Promise.all([...this.views].map((v) => v.release())).then(() => undefined);
   }
 
-  private loadPdf(): Promise<void> {
+  /** Obsidian's pdf.js, loaded once (the first PDF, or the shelf's first thumbnail). */
+  loadPdf(): Promise<void> {
     if (!this.pdfReady) {
       const ready = loadPdfJs().then(
         (lib) => setPdfjs(lib, OBSIDIAN_PDF_OPTIONS),
@@ -564,7 +575,8 @@ export class BookReader implements StoreWatcher {
     return this.pdfReady;
   }
 
-  private async readBytes(path: string): Promise<ArrayBuffer> {
+  /** A vault file's bytes (a book's). */
+  async readBytes(path: string): Promise<ArrayBuffer> {
     const file = this.app.vault.getFileByPath(path);
     if (!file) throw new MarginError(`Marknest can't find ${path} in this vault.`);
     return this.app.vault.readBinary(file);

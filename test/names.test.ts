@@ -71,6 +71,11 @@ describe('Marknest’s names (src/names.ts)', () => {
     expect(SCOPE).toBe(`.${CSS.bookScope}`);
     expect(PROTOCOL_ACTION_IN_LINKS).toBe(PROTOCOL_ACTION);
     expect(readFileSync('src/books/commands.ts', 'utf8')).not.toMatch(/\bid:\s*['"`]/);
+    // The shelf: its view type, its scope class and its command.
+    const shelf = readFileSync('src/books/shelf/ShelfView.tsx', 'utf8');
+    expect(shelf).toContain('export const SHELF_VIEW_TYPE = VIEW.shelf;');
+    expect(shelf).toContain('el.className = CSS.bookScope;');
+    expect(readFileSync('src/books/shelf/bookShelf.ts', 'utf8')).toContain('id: COMMAND.openShelf,');
     for (const k of Object.values(STORAGE)) expect(k.startsWith(`${PLUGIN_ID}.books.`), k).toBe(true);
     const reader = (readdirSync('src/books', { recursive: true }) as string[])
       .filter((f) => /\.(ts|tsx)$/.test(f))

@@ -5,6 +5,8 @@ import { confirmModal } from '../../src/books/confirmModal';
 import { BookFeature } from '../../src/books/feature';
 import type { ImportAdapter } from '../../src/books/importReadside';
 import { afterPreviousInstance, BookReader } from '../../src/books/reader';
+import { BookShelf } from '../../src/books/shelf/bookShelf';
+import type { CoverManager } from '../../src/books/covers/covers';
 import { readBookSettings, type BookSettings } from '../../src/books/settings';
 import type { BookStore } from '../../src/books/store/bookStore';
 import type { MoveAdapter } from '../../src/books/store/booksFolder';
@@ -18,6 +20,15 @@ export class BooksPlugin extends Plugin {
   settings!: BookSettings;
   books!: BookFeature;
   reader!: BookReader;
+  shelf!: BookShelf;
+  /** The covers' thumbnail delay, set before onload (the fork's plugin field; COVER_DELAY_MS when not set). */
+  coverDelayMs: number | undefined = undefined;
+  /** The covers, while the books are on (the fork's plugin field). */
+  get covers(): CoverManager {
+    const covers = this.shelf.coverManager;
+    if (!covers) throw new Error('the books are off');
+    return covers;
+  }
   /** The store, once `ready` has resolved (the books are on unless savedData says otherwise). */
   store!: BookStore;
   ready: Promise<void> = Promise.resolve();
@@ -55,6 +66,11 @@ export class BooksPlugin extends Plugin {
       notes: { enabled: () => this.settings.bookNotesEnabled, folder: () => this.settings.bookNotesFolder },
     });
     this.reader.load();
+    this.shelf = new BookShelf(this, this.books, this.reader);
+    this.shelf.coverDelayMs = this.coverDelayMs;
+    this.shelf.load();
+    // The reader's Shelf button goes through openShelf, as in the fork's plugin.
+    this.reader.showShelf = () => void this.openShelf();
     this.ready = this.books.loaded().then((s) => {
       if (s) this.store = s;
     });
@@ -66,7 +82,13 @@ export class BooksPlugin extends Plugin {
     this.registerEvent(this.app.vault.on('delete', (f) => void this.books.deleted(f.path)));
   }
 
+  /** The fork's plugin method: shows the shelf. */
+  openShelf(): Promise<void> {
+    return this.shelf.open();
+  }
+
   onunload(): void {
+    this.shelf.ending();
     this.unloading = this.reader.unload();
   }
 

@@ -53,7 +53,7 @@ the decisions and the way of working; `src/names.ts` holds the names.
 7. Translation in books (Google; the provider interface). Books translate through the notes' provider
    (`TranslateProvider`, `src/translate/types.ts`), with their key and default target; no downloads and no
    ⌥-hover yet (they come with an offline provider).
-8. Book notes, with the boxes' pictures in them. Then the shelf and covers, a stage of their own. 8a writes
+8. Book notes, with the boxes' pictures in them. 8a writes
    each book's note ("Book notes" on by default, in the folder `Marknest`) a moment after the book changes,
    from the book's data only. Instead of a record per device, each note ends in a hidden mark with its book's id
    and a fingerprint of what Marknest wrote, so every device tells from the note itself which book it is and
@@ -66,4 +66,13 @@ the decisions and the way of working; `src/names.ts` holds the names.
    own pictures are on its record (in the vault's storage on the device, never synced), and only those are
    tidied: to the trash, once their box has been gone for 10 minutes, the file is unchanged and nothing else
    uses it.
-9. Switch over: the test vault, then the everyday vault, with a backup first.
+9. The shelf and covers. 9a: the shelf ("Open shelf", the ribbon's button and the reader's Shelf button, only
+   while the books are on), with each book's cover, where it is and its counts, a search of every highlight and
+   thought, recent thoughts and a highlight from a while ago. A cover is automatic (a PDF's first page, an EPUB's
+   cover picture), the colour tile, an image from the vault or a pasted picture. The first-page thumbnails are
+   each device's own (in the plugin folder, made in the background); a chosen cover is kept where every device
+   has it, one small record a book in the book data folder's `covers/`, beside the pasted pictures, and each
+   device's index takes it from there. A deleted image changes no choice (on another device the deletion may be
+   only Obsidian Sync on its way): the card shows the automatic cover while the image isn't there. 9b: the
+   Highlights & thoughts view and its notes hub.
+10. Switch over: the test vault, then the everyday vault, with a backup first.

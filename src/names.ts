@@ -12,7 +12,7 @@
 /** The plugin id: Obsidian puts it before every command id and names the plugin's folder with it. */
 export const PLUGIN_ID = 'marknest';
 
-/** View types (saved in workspace.json). The shelf is reserved: not registered yet. */
+/** View types (saved in workspace.json). */
 export const VIEW = {
   notebook: 'marknest-notebook',
   reader: 'marknest-reader',
@@ -25,7 +25,7 @@ export const COMMAND = {
   /** The same command in a book: a thought at the reading line. */
   newThought: 'new-thought',
   repairGitConflicts: 'repair-git-conflicts',
-  // The book features (the shelf's is reserved).
+  // The book features.
   openShelf: 'open-shelf',
   openCurrentFile: 'open-current-file',
   importReadside: 'import-readside',

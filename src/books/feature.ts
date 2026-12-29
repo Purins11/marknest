@@ -5,7 +5,9 @@
 // Readside fork's obsidian/src/main.ts at commit 51f9634 (bookFileChanged, booksFolderEvent, onRenamed,
 // onDeleted, moveDataFolder). Readside: https://github.com/bilskyi/obsidian-readside.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// The import from Readside (importReadside) and the store watchers (the reader, books/reader.ts) are Marknest's own.
+// The import from Readside (importReadside), the store watchers (the reader, books/reader.ts, and the shelf,
+// books/shelf/bookShelf.ts) and the covers chosen on the shelf moving with the data folder are Marknest's own.
+import { copyCoverFolder, coversDirOf } from './covers/coverRecords';
 import {
   applyImport,
   checkImport,
@@ -245,8 +247,10 @@ export class BookFeature {
         this.folder = to;
         return null;
       }
+      const fromBooks = store.booksDir;
       const moved = await store.moveBooks(toDir, () => this.host.saveFolder(to));
       this.folder = to;
+      await this.copyCovers(fromBooks, toDir);
       return moved;
     }
     const fromDir = booksDirOf(this.host.root, from);
@@ -258,7 +262,22 @@ export class BookFeature {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const moved = await copyBooksFolder(this.host.adapter, fromDir, toDir, stamp);
     await this.host.saveFolder(to);
+    await this.copyCovers(fromDir, toDir);
     return moved;
+  }
+
+  /**
+   * After the books moved: the covers chosen on the shelf, and the pictures pasted as covers, are copied beside them
+   * (`<data folder>/covers`). A failure leaves them where they were, and the user is told; the books stay moved.
+   */
+  private async copyCovers(fromBooks: string, toBooks: string): Promise<void> {
+    const from = coversDirOf(fromBooks);
+    const to = coversDirOf(toBooks);
+    try {
+      await copyCoverFolder(this.host.adapter, from, to);
+    } catch (e) {
+      this.host.notice(`Marknest moved the book data, but couldn’t copy the chosen covers from ${from} to ${to} (${String(e)}). They are still in ${from}.`);
+    }
   }
 
   private places(booksDir: string): ImportPlaces {

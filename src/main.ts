@@ -3,6 +3,7 @@ import { confirmModal } from './books/confirmModal';
 import { BookFeature } from './books/feature';
 import type { ImportAdapter } from './books/importReadside';
 import { afterPreviousInstance, BookReader } from './books/reader';
+import { BookShelf } from './books/shelf/bookShelf';
 import { noteFolderError, readBookSettings } from './books/settings';
 import type { MoveAdapter } from './books/store/booksFolder';
 import { BOOK_FOLDER, COMMAND } from './names';
@@ -31,7 +32,8 @@ import type { Thought } from './store/types';
  * Books (in development, off by default): their data, kept by Readside's book store (books/feature.ts),
  * the import of Readside's books (books/importReadside.ts), and Readside's PDF and EPUB reader
  * (books/reader.ts), which translates through the notes' provider (translate/bookHost.ts) and writes each
- * book's highlights and thoughts to a book note (books/notes).
+ * book's highlights and thoughts to a book note (books/notes), and the shelf of books with their covers
+ * (books/shelf/bookShelf.ts).
  */
 export default class MarknestPlugin extends Plugin {
   store!: NoteStore;
@@ -74,6 +76,8 @@ export default class MarknestPlugin extends Plugin {
   private books!: BookFeature;
   /** The book reader: its view, and the ways into it; nothing opens while the books are off. */
   private reader!: BookReader;
+  /** The shelf and the covers; shown only while the books are on. */
+  private shelf!: BookShelf;
   private booksSetting: BooksSettingHost = {
     setEnabled: async (on) => {
       if (on) {
@@ -157,6 +161,9 @@ export default class MarknestPlugin extends Plugin {
       notes: { enabled: () => this.settings.bookNotesEnabled, folder: () => this.notesFolder() },
     });
     this.reader.load();
+    // After the reader: it releases the books' views first when the books stop.
+    this.shelf = new BookShelf(this, this.books, this.reader);
+    this.shelf.load();
     this.addSettingTab(new MarknestSettingTab(this.app, this, () => this.settings, () => this.saveSettings(), this.booksSetting));
     const fileAt = (path: string): TFile => {
       const f = this.app.vault.getAbstractFileByPath(path);
@@ -378,6 +385,7 @@ export default class MarknestPlugin extends Plugin {
     this.google.clear();
     void this.store.flushAll();
     // The reader's views write their last positions, then the books stop; the next instance waits for it.
+    this.shelf.ending();
     void this.reader.unload();
   }
 

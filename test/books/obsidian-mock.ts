@@ -2,7 +2,7 @@
 // at commit 51f9634: obsidian/test/obsidian-mock.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: its MemoryAdapter is the one in memoryAdapter.ts; the types the reader’s view and plugin part name (Marknest type-checks its tests against this file);
-// App's storage for the vault on this device (loadLocalStorage), one per App, as one per device.
+// App's storage for the vault on this device (loadLocalStorage), one per App, as one per device; Vault.modifyBinary.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * A small runtime stand-in for the `obsidian` module (the npm package is types only). It covers what
@@ -173,6 +173,11 @@ export class Vault extends Events {
   }
   getResourcePath(file: TFile): string {
     return this.adapter.getResourcePath(file.path);
+  }
+  async modifyBinary(file: TFile, data: ArrayBuffer): Promise<void> {
+    await this.adapter.writeBinary(file.path, data);
+    file.stat.size = data.byteLength;
+    this.trigger('modify', file);
   }
   async modify(file: TFile, data: string): Promise<void> {
     await this.adapter.write(file.path, data);

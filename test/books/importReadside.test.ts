@@ -6,6 +6,7 @@ import {
   checkImport,
   importedMessage,
   nothingMessage,
+  nothingToImport,
   planImport,
   planLines,
   readsidePlaces,
@@ -283,7 +284,7 @@ describe('importing from Readside', () => {
     expect((await readsidePlaces(adapter, '.obsidian')).booksDir).toBe(`${RS}/books`);
   });
 
-  it('a pasted cover comes with its book; Readside’s first-page picture does not', async () => {
+  it('a pasted cover comes with its book, to the data folder’s covers/ with its choice; Readside’s first-page picture does not', async () => {
     const cover = { kind: 'pasted' as const, ext: 'png' as const, at: T0 };
     readside([{ key: 'Books/a.pdf', file: book('rs-a', 'Books/a.pdf', 1), entry: { cover, thumb: fp(1) } }]);
     adapter.files.set(`${RS}/covers/rs-a-custom.png`, 'png bytes');
@@ -291,7 +292,9 @@ describe('importing from Readside', () => {
     const before = snapshot();
     const plan = (await planImport(adapter, places())) as ImportPlan;
     await applyImport(adapter, plan, places(), now());
-    expect(read(`${ROOT}/covers/rs-a-custom.png`)).toBe('png bytes');
+    expect(read(`${DATA}/covers/rs-a-custom.png`)).toBe('png bytes');
+    expect(JSON.parse(read(`${DATA}/covers/rs-a.json`))).toEqual({ version: 1, bookId: 'rs-a', cover, at: expect.any(String) });
+    expect(adapter.files.has(`${ROOT}/covers/rs-a-custom.png`)).toBe(false);
     expect(adapter.files.has(`${ROOT}/covers/rs-a.webp`)).toBe(false);
     expect(indexOf(ROOT).entries['Books/a.pdf'].cover).toEqual(cover);
     expect(indexOf(ROOT).entries['Books/a.pdf'].thumb).toBeUndefined();
@@ -300,6 +303,26 @@ describe('importing from Readside', () => {
     const again = (await planImport(adapter, places())) as ImportPlan;
     expect(again.books[0].cover).toBeUndefined();
     expect(again.indexChanged).toBe(false);
+    expect(nothingToImport(again)).toBe(true);
+    // The picture lost from the data folder: copied again, the choice left as it is.
+    adapter.files.delete(`${DATA}/covers/rs-a-custom.png`);
+    const third = (await planImport(adapter, places())) as ImportPlan;
+    expect(third.books[0].cover).toEqual({ choice: cover, record: false, picture: { from: `${RS}/covers/rs-a-custom.png`, to: `${DATA}/covers/rs-a-custom.png` } });
+  });
+
+  it('a chosen cover is saved for every device; Marknest’s own choice of a book Readside has none for stays', async () => {
+    readside([
+      { key: 'Books/a.pdf', file: book('rs-a', 'Books/a.pdf', 1), entry: { cover: { kind: 'vault', path: 'Art/a.png' } } },
+      { key: 'Books/b.pdf', file: book('rs-b', 'Books/b.pdf', 1) },
+    ]);
+    adapter.files.set(`${DATA}/covers/rs-a.json`, JSON.stringify({ version: 1, bookId: 'rs-a', cover: { kind: 'tile' }, at: T0 }));
+    const mine = JSON.stringify({ version: 1, bookId: 'rs-b', cover: { kind: 'page' }, at: T0 });
+    adapter.files.set(`${DATA}/covers/rs-b.json`, mine);
+    const plan = (await planImport(adapter, places())) as ImportPlan;
+    expect(plan.books.map((b) => b.cover)).toEqual([{ choice: { kind: 'vault', path: 'Art/a.png' }, record: true }, undefined]);
+    await applyImport(adapter, plan, places(), now());
+    expect(JSON.parse(read(`${DATA}/covers/rs-a.json`)).cover).toEqual({ kind: 'vault', path: 'Art/a.png' });
+    expect(read(`${DATA}/covers/rs-b.json`)).toBe(mine);
   });
 
   it('a pasted cover whose picture is gone goes back to automatic', async () => {
