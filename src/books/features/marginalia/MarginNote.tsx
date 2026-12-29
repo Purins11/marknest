@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/marginalia/MarginNote.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: pressing a button in the note's bar doesn't focus the note yet (the click does),
+// so the note doesn't move to its line under the pointer before the click lands.
 import {
   useContext,
   useEffect,
@@ -33,6 +34,14 @@ import { keyText } from '../../lib/keys';
 const WANT_FOCUS_MS = 1000;
 
 const cx = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(' ');
+
+/**
+ * A press on a button in the note's bar keeps focus where it is (Marknest). Focus would make the column move
+ * the note to its line, and the click would then land beside the button; the button's own click moves focus.
+ */
+export function keepPlaceOnPress(e: { target: EventTarget | null; button: number; preventDefault(): void }): void {
+  if (e.button === 0 && e.target instanceof Element && e.target.closest('button')) e.preventDefault();
+}
 
 export interface MarginNoteActions extends ThoughtMenuActions {
   /** Resolves once the body is saved; rejects on failure so the editor retries. */
@@ -212,7 +221,7 @@ export function MarginNote({
       onMouseEnter={() => onHoverChange?.(id, true)}
       onMouseLeave={() => onHoverChange?.(id, false)}
     >
-      <div className="margin-note-bar">
+      <div className="margin-note-bar" onMouseDown={keepPlaceOnPress}>
         {renaming ? (
           <LabelField
             initial={thought.labelCustom?.trim() ?? ''}

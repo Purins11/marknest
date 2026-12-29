@@ -18,6 +18,7 @@ const OWN = new Set([
   'test/books/bookSettings.test.ts',
   'test/books/coverRecords.test.tsx',
   'test/books/inboxMarks.test.ts',
+  'test/books/marginPress.test.tsx',
   'test/books/feature.test.ts',
   'test/books/importReadside.test.ts',
   'test/books/noteWriter.test.ts',

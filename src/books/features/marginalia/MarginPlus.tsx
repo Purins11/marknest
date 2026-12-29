@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/marginalia/MarginPlus.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths; a press that began on a note, a button or another margin part adds
+// nothing, even when what it pressed has moved away by the time the click comes.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { spotOf } from '../../model/location';
 import type { Location } from '../../model/types';
@@ -16,6 +17,8 @@ const CLICK_SLOP = 4;
 /** Over these the "+" hides and a click is theirs, not an empty margin's. */
 const MARGIN_PARTS =
   '.margin-note, .margin-tab, .margin-dot, .margin-hint, .margin-backlink, .margin-backlink-pop, .margin-add-here';
+/** A click on these is theirs: it adds nothing (checked where the press began and where the click lands). */
+const NOT_EMPTY = `.margin-plus, ${MARGIN_PARTS}, button, a, input, textarea, select, [contenteditable]`;
 
 interface Spot {
   x: number;
@@ -47,7 +50,9 @@ const sameSpot = (a: Spot | null, b: Spot | null) => a === b || (!!a && !!b && a
  * A click on empty margin (past the page's right edge, not on a note, tab, dot, marker or hint) adds a pin
  * at the nearest line too: the whole column is the target, not only the "+". A press that started a drag,
  * or that came while text was selected, focus was in a thought (its note, card or notebook entry) or a
- * card was open, adds nothing: it only clicks those away.
+ * card was open, adds nothing: it only clicks those away. Nor does a press that began on a note, a button or
+ * another margin part: pressing a note focuses it and the column moves it to its line, so the release can
+ * land on empty margin (Marknest).
  */
 export function MarginPlus({ scroller, layout, columnRight, pointAt, onAdd }: MarginPlusProps) {
   const [spot, setSpot] = useState<Spot | null>(null);
@@ -86,7 +91,7 @@ export function MarginPlus({ scroller, layout, columnRight, pointAt, onAdd }: Ma
     };
     const onLeave = () => show(null);
     // ---- a click on empty margin ----
-    let down: { x: number; y: number; dismisses: boolean } | null = null;
+    let down: { x: number; y: number; dismisses: boolean; onPart: boolean } | null = null;
     const onDown = (e: MouseEvent) => {
       // Read before the press moves focus (that happens after mousedown's listeners).
       const sel = window.getSelection();
@@ -94,18 +99,19 @@ export function MarginPlus({ scroller, layout, columnRight, pointAt, onAdd }: Ma
       const active = document.activeElement;
       const writing = active instanceof Element && active.closest('.margin-note, .nb-thought, .margin-card') !== null;
       const cardOpen = scroller.querySelector('.margin-card') !== null;
-      down = { x: e.clientX, y: e.clientY, dismisses: hadSelection || writing || cardOpen };
+      const t = e.target instanceof Element ? e.target : null;
+      down = { x: e.clientX, y: e.clientY, dismisses: hadSelection || writing || cardOpen, onPart: !!t?.closest(NOT_EMPTY) };
     };
     const onClick = (e: MouseEvent) => {
       const start = down;
       down = null;
       // A press that came while text was selected, a thought was being written or a card was open only
       // clicks those away: it adds nothing.
-      if (!start || start.dismisses) return;
+      if (!start || start.dismisses || start.onPart) return;
       if (e.button !== 0 || e.detail > 1 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (Math.abs(e.clientX - start.x) > CLICK_SLOP || Math.abs(e.clientY - start.y) > CLICK_SLOP) return;
       const t = e.target instanceof Element ? e.target : null;
-      if (t?.closest(`.margin-plus, ${MARGIN_PARTS}, button, a, input, textarea, select, [contenteditable]`)) return;
+      if (t?.closest(NOT_EMPTY)) return;
       const { layout: l, columnRight: right, pointAt: at, onAdd: add } = latest.current;
       const box = scroller.getBoundingClientRect();
       const x = e.clientX - box.left + scroller.scrollLeft;
