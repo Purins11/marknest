@@ -6,12 +6,31 @@ the notice for the parts adapted from Readside.
 The built plugin (main.js) also contains the open-source packages below.
 Their license comments are kept in main.js as well.
 
-  react 19.3.1       MIT License
-  react-dom 19.3.1   MIT License
-  scheduler 0.28.0   MIT License (installed with react-dom)
-
+  react 19.3.1                  MIT License
+  react-dom 19.3.1              MIT License
+  scheduler 0.28.0              MIT License (installed with react-dom)
   https://github.com/facebook/react
 
+  @codemirror/lang-markdown 6.5.2     MIT License
+  @codemirror/lang-html 6.4.12        MIT License
+  @codemirror/lang-css 6.3.1          MIT License
+  @codemirror/lang-javascript 6.2.5   MIT License
+  @lezer/markdown 1.8.3               MIT License
+  @lezer/html 1.3.14                  MIT License
+  @lezer/css 1.3.9                    MIT License
+  @lezer/javascript 1.5.8             MIT License
+  https://codemirror.net (the book reader's thought editor)
+
+  fflate 0.8.3                  MIT License
+  https://github.com/101arrowz/fflate
+
+  franc-min 6.2.0               MIT License
+  trigram-utils 2.0.1           MIT License
+  n-gram 2.0.2                  MIT License
+  collapse-white-space 2.1.0    MIT License
+  https://github.com/wooorm/franc (the book reader's language detection)
+
+The rest of CodeMirror is Obsidian's, used at run time, not bundled.
 Nothing else is bundled. Obsidian's API is provided by Obsidian at run time,
 and the build and test tools are not part of the plugin.
 
@@ -22,6 +41,90 @@ react, react-dom, scheduler
 MIT License
 
 Copyright (c) Meta Platforms, Inc. and affiliates.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------
+@codemirror/lang-markdown, @codemirror/lang-html, @codemirror/lang-css,
+@codemirror/lang-javascript, @lezer/markdown, @lezer/html, @lezer/css,
+@lezer/javascript
+--------------------------------------------------------------------------
+
+MIT License
+
+Copyright (C) 2018-2021 by Marijn Haverbeke and others (@codemirror/lang-*)
+Copyright (C) 2020 by Marijn Haverbeke and others (@lezer/markdown)
+Copyright (C) 2018 by Marijn Haverbeke and others (@lezer/html, @lezer/css,
+@lezer/javascript)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------
+fflate
+--------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 Arjun Barrett
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------
+franc-min, trigram-utils, n-gram, collapse-white-space
+--------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2014 Titus Wormer (franc-min, trigram-utils, n-gram)
+Copyright (c) 2015 Titus Wormer (collapse-white-space)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

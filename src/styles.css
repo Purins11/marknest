@@ -1,7 +1,8 @@
 /* Marknest. The popover, highlight band and undo toast are adapted from Readside
    (https://github.com/bilskyi/obsidian-readside), src/App.css and src/renderers/pdf/pdf.css; the margin
    dot and "+" from src/features/marginalia/marginalia.css; the notebook from
-   src/features/notebook/notebook.css; the translation card from src/features/translate/translationCard.css.
+   src/features/notebook/notebook.css; the translation card from src/features/translate/translationCard.css;
+   the book notes from the fork's obsidian/snippets/readside.css (at commit 51f9634), with Marknest's names.
    Copyright (c) 2026 bilskyi. MIT License; see LICENSE. */
 
 .mn-reader,
@@ -323,6 +324,20 @@
 }
 /* On a phone or tablet, above Obsidian's navigation bar (the room it keeps for it under every view). */
 .is-mobile .mn-toasts { bottom: calc(var(--view-bottom-spacing, 0px) + 12px); }
+/* The book reader's toasts, focus mode's pill and the notebook's end, likewise (App.css, focus.css, notebook.css). */
+.is-mobile .mn-app .toasts { bottom: calc(var(--view-bottom-spacing, 0px) + 12px); }
+.is-mobile .mn-app .reader[data-focus] .toasts { bottom: calc(var(--view-bottom-spacing, 0px) + 64px); }
+.is-mobile .mn-app .focus-pill-area { bottom: calc(var(--view-bottom-spacing, 0px) + 10px); }
+.is-mobile .mn-app .notebook-scroll { padding-bottom: calc(var(--view-bottom-spacing, 0px) + 24px); }
+/*
+ * The book reader on a phone, the on-screen keyboard up (writing in a text box): Obsidian shrinks the app to above
+ * the keyboard and also pads the bottom of a view by the keyboard's height (on Android its bottom inset takes the
+ * keyboard in). The reader fills its view and scrolls inside it, so the two together left it no height: an empty,
+ * white pane until the keyboard closed. Its view keeps the bottom room it has without the keyboard.
+ */
+.is-mobile .view-content.mn-reader-view {
+  padding-bottom: max(var(--size-4-8, 32px), calc(var(--safe-area-inset-bottom, 0px) - var(--keyboard-height, 0px)));
+}
 .mn-toast {
   margin: 0;
   max-width: min(560px, calc(100vw - 32px));
@@ -717,3 +732,157 @@
 /* A saved translation in the notebook: quieter than the reader's own thoughts. */
 .mn-nb-thought.is-translation .mn-nb-preview,
 .mn-nb-thought.is-translation textarea.mn-nb-editor { color: color-mix(in srgb, var(--text-normal) 25%, var(--text-muted)); }
+
+/* ---------- Book notes (books/notes): styled like the notebook panel, without a snippet ----------
+   Only notes whose properties say `cssclasses: [marknest]` are touched; Marknest writes that into its book notes.
+   Without these rules they still read as ordinary callouts. */
+
+.marknest {
+  /* Readside's highlight palette (as --mn-yellow and the others above), as r, g, b. */
+  --mn-book-yellow: 255, 221, 0;
+  --mn-book-green: 80, 200, 120;
+  --mn-book-blue: 80, 160, 255;
+  --mn-book-pink: 255, 120, 180;
+  --mn-book-purple: 170, 120, 255;
+  --mn-book-tint: 0.14;
+  --mn-book-rule: var(--background-modifier-border-hover);
+}
+.theme-dark .marknest { --mn-book-tint: 0.16; }
+
+/* One title: the book's own (the H1). The file name above it is hidden, and so is the cssclasses row. */
+.marknest .inline-title { display: none; }
+.marknest .metadata-property[data-property-key='cssclasses'] { display: none; }
+
+/* Page labels, like the panel's "p. 2": small, muted, a rule above. Only the note's own, not a thought's. */
+.marknest .markdown-preview-section > .el-h3 > h3,
+.marknest .cm-content > .HyperMD-header-3 {
+  margin: 1.4em 0 0.2em;
+  padding-top: 0.6em;
+  border-top: 1px solid var(--background-modifier-border);
+  font-size: 0.8em;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.marknest .cm-content > .HyperMD-header-3 { margin: 0; padding-top: 0.8em; }
+.marknest .cm-content > .HyperMD-header-3 .cm-header-3 { font-size: inherit; color: inherit; }
+
+/* A highlight: one box in its colour, with its note and thoughts inside. */
+.marknest .callout[data-callout='quote'] {
+  --mn-book-color: var(--mn-book-yellow);
+  position: relative;
+  margin: 0.5em 0;
+  padding: 0.45em 2.3rem 0.45em 0.8em;
+  border: 0;
+  border-left: 3px solid rgb(var(--mn-book-color));
+  border-radius: 4px;
+  background: rgba(var(--mn-book-color), var(--mn-book-tint));
+  mix-blend-mode: normal;
+}
+.marknest .callout[data-callout='quote'][data-callout-metadata~='green'] { --mn-book-color: var(--mn-book-green); }
+.marknest .callout[data-callout='quote'][data-callout-metadata~='blue'] { --mn-book-color: var(--mn-book-blue); }
+.marknest .callout[data-callout='quote'][data-callout-metadata~='pink'] { --mn-book-color: var(--mn-book-pink); }
+.marknest .callout[data-callout='quote'][data-callout-metadata~='purple'] { --mn-book-color: var(--mn-book-purple); }
+
+/* The title holds only the jump link (`[p. 2](obsidian://…)`): top right, out of the text's way. */
+.marknest .callout[data-callout='quote'] > .callout-title {
+  position: absolute;
+  top: 0.2rem;
+  right: 0.2rem;
+  padding: 0;
+}
+.marknest .callout[data-callout='quote'] > .callout-title .callout-icon { display: none; }
+/* Live Preview keeps its (unseen until hovered) "edit this block" button in that corner: the arrow goes just left of it. */
+.marknest .cm-callout > .markdown-rendered > .callout[data-callout='quote'] { padding-right: 4.1rem; }
+.marknest .cm-callout > .markdown-rendered > .callout[data-callout='quote'] > .callout-title { right: 2rem; }
+
+/*
+ * The jump link: its page stays in the Markdown (and for screen readers); here it shows as an arrow, with
+ * a wide area to press. A page thought's link sits after its "Thought" label the same way.
+ */
+.marknest .callout[data-callout='quote'] > .callout-title a,
+.marknest .callout[data-callout='mn-thought'] > .callout-title a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border-radius: var(--radius-s, 4px);
+  background-image: none;
+  font-size: 0;
+  color: var(--text-muted);
+  text-decoration: none;
+  vertical-align: middle;
+}
+.marknest .callout[data-callout='mn-thought'] > .callout-title a {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-block: -0.4rem;
+}
+.marknest .callout[data-callout='quote'] > .callout-title a::before,
+.marknest .callout[data-callout='mn-thought'] > .callout-title a::before {
+  content: '';
+  width: 1rem;
+  height: 1rem;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7h10v10'/%3E%3Cpath d='M7 17 17 7'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7h10v10'/%3E%3Cpath d='M7 17 17 7'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.marknest .callout[data-callout='mn-thought'] > .callout-title a::before { width: 0.9rem; height: 0.9rem; }
+.marknest .callout[data-callout='quote'] > .callout-title a:hover,
+.marknest .callout[data-callout='mn-thought'] > .callout-title a:hover {
+  color: var(--text-normal);
+  background-color: var(--background-modifier-hover);
+}
+.marknest .callout[data-callout='quote'] > .callout-content { padding: 0; line-height: 1.6; }
+.marknest .callout[data-callout='quote'] > .callout-content > p { margin: 0.2em 0; }
+/* A box's picture: the page's own paper. */
+.marknest .callout[data-callout='quote'] img {
+  border-radius: 2px;
+  background: #fff;
+}
+
+/* The highlight's note and thoughts: a small label, no box of their own. */
+.marknest .callout[data-callout='mn-note'],
+.marknest .callout[data-callout='mn-thought'] {
+  margin: 0.55em 0 0.15em;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  mix-blend-mode: normal;
+}
+.marknest .callout[data-callout='mn-note'] > .callout-title,
+.marknest .callout[data-callout='mn-thought'] > .callout-title {
+  gap: 0.4em;
+  padding: 0;
+  font-size: 0.75em;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.marknest .callout[data-callout='mn-note'] > .callout-title .callout-icon,
+.marknest .callout[data-callout='mn-thought'] > .callout-title .callout-icon { display: none; }
+.marknest .callout[data-callout='mn-note'] > .callout-content,
+.marknest .callout[data-callout='mn-thought'] > .callout-content { padding: 0; }
+.marknest .callout[data-callout='mn-note'] > .callout-content > :first-child,
+.marknest .callout[data-callout='mn-thought'] > .callout-content > :first-child { margin-top: 0.1em; }
+.marknest .callout[data-callout='mn-note'] > .callout-content > :last-child,
+.marknest .callout[data-callout='mn-thought'] > .callout-content > :last-child { margin-bottom: 0; }
+
+/* A thought: a thin rule at its left, as in the panel. Inside a highlight it sits on the box's colour. */
+.marknest .callout[data-callout='mn-thought'] {
+  padding-left: 0.8em;
+  border-left: 2px solid var(--mn-book-rule);
+}
+.marknest .callout[data-callout='quote'] .callout[data-callout='mn-thought'] {
+  border-left-color: rgba(var(--mn-book-color), 0.7);
+}
+/* A translation saved from the translation card: its text a little quieter than the reader's own. */
+.marknest .callout[data-callout='mn-thought'][data-callout-metadata~='translation'] > .callout-content {
+  color: color-mix(in srgb, var(--text-normal) 25%, var(--text-muted));
+}
+/* A thought on a page (no highlight): outside any box, its rule only. */
+.marknest .markdown-preview-section > div > .callout[data-callout='mn-thought'],
+.marknest .cm-content > .cm-callout > .markdown-rendered > .callout[data-callout='mn-thought'] {
+  margin: 0.9em 0;
+}

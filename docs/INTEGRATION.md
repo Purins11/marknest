@@ -42,9 +42,40 @@ the decisions and the way of working; `src/names.ts` holds the names.
 1. Note-only beta: release files, versions, tag.
 2. Book data folder and store (Readside's book file format).
 3. Import from Readside (copy, by id).
-4. PDF reader: highlights, thoughts, notebook, keys.
-5. Boxes and text boxes on PDF pages.
-6. EPUB.
-7. Translation in books (Google; the provider interface).
-8. Book notes.
-9. Switch over: the test vault, then the everyday vault, with a backup first.
+4. PDF reader: highlights, thoughts, notebook, keys, and boxes and text boxes on PDF pages (built into the
+   reader, and already in imported books). 4a brings the code and its tests, not reachable yet; 4b opens it
+   from Marknest: "Open in Marknest" in a PDF's menus, the setting "Open PDFs in Marknest" (off by default,
+   and never taken from another plugin), `obsidian://marknest` links to places in books, and the notes that
+   link into a book (Readside's links count too). Turning the books off closes the reader.
+5. (Taken into 4 and 8.)
+6. EPUB, opened as PDFs are (menus, the command, links). .epub opens in Marknest while the books are on, once
+   every plugin has loaded, and only when no other plugin has it (Readside keeps it while it is installed).
+7. Translation in books (Google; the provider interface). Books translate through the notes' provider
+   (`TranslateProvider`, `src/translate/types.ts`), with their key and default target; no downloads and no
+   ⌥-hover yet (they come with an offline provider).
+8. Book notes, with the boxes' pictures in them. 8a writes
+   each book's note ("Book notes" on by default, in the folder `Marknest`) a moment after the book changes,
+   from the book's data only. Instead of a record per device, each note ends in a hidden mark with its book's id
+   and a fingerprint of what Marknest wrote, so every device tells from the note itself which book it is and
+   whether it was edited: an edited note is kept in a copy before it is written again, by the device where
+   the change was made (a change synced from another device waits longer, and never makes a copy). A note
+   without its book's mark is never taken over. 8b adds the boxes' pictures: PNGs in
+   `Marknest/Marknest images/<note name>/`, found by their name, so a picture another device made (and the sync
+   brought) is used, never drawn again; a note for another device's change waits a little for that device's
+   pictures. A picture's width in the note comes from its pixels, the same on every device. Only this device's
+   own pictures are on its record (in the vault's storage on the device, never synced), and only those are
+   tidied: to the trash, once their box has been gone for 10 minutes, the file is unchanged and nothing else
+   uses it.
+9. The shelf and covers. 9a: the shelf ("Open shelf", the ribbon's button and the reader's Shelf button, only
+   while the books are on), with each book's cover, where it is and its counts, a search of every highlight and
+   thought, recent thoughts and a highlight from a while ago. A cover is automatic (a PDF's first page, an EPUB's
+   cover picture), the colour tile, an image from the vault or a pasted picture. The first-page thumbnails are
+   each device's own (in the plugin folder, made in the background); a chosen cover is kept where every device
+   has it, one small record a book in the book data folder's `covers/`, beside the pasted pictures, and each
+   device's index takes it from there. A deleted image changes no choice (on another device the deletion may be
+   only Obsidian Sync on its way): the card shows the automatic cover while the image isn't there. 9b: the
+   Highlights & thoughts view and its notes hub (Inbox, today's highlights to read again, topics, a book's
+   entries, what relates to one, thoughts written there into the book). An Inbox mark ("Done, nothing to add")
+   is kept for every device, a file a book in the book data folder's `hub/`; each mark keeps when it was made,
+   so two devices' files merge by taking the newer mark of each highlight. Readside's marks are not imported.
+10. Switch over: the test vault, then the everyday vault, with a backup first.

@@ -1,3 +1,12 @@
+/**
+ * One way to translate (decision 4 in docs/INTEGRATION.md): Google Cloud Translation today (google.ts), and an
+ * offline one can be added later. Notes and books both translate through the plugin's one provider.
+ */
+export interface TranslateProvider {
+  /** `from` null: the provider detects the language. Fails with a TranslateError, or an AbortError when cancelled. */
+  translate(text: string, from: string | null, to: string, signal?: AbortSignal): Promise<TranslateResult>;
+}
+
 /** What the translation card needs from the plugin: Google, the languages, and the default target. */
 export interface TranslateHost {
   /** `from` null: the service detects the language. */

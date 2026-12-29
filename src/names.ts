@@ -12,7 +12,7 @@
 /** The plugin id: Obsidian puts it before every command id and names the plugin's folder with it. */
 export const PLUGIN_ID = 'marknest';
 
-/** View types (saved in workspace.json). The reader and the shelf are reserved: not registered yet. */
+/** View types (saved in workspace.json). */
 export const VIEW = {
   notebook: 'marknest-notebook',
   reader: 'marknest-reader',
@@ -25,7 +25,7 @@ export const COMMAND = {
   /** The same command in a book: a thought at the reading line. */
   newThought: 'new-thought',
   repairGitConflicts: 'repair-git-conflicts',
-  // Reserved for the book features.
+  // The book features.
   openShelf: 'open-shelf',
   openCurrentFile: 'open-current-file',
   importReadside: 'import-readside',
@@ -39,7 +39,7 @@ export const COMMAND = {
   bookFocus: 'book-focus',
 } as const;
 
-/** Reserved: the action of Marknest's links, `obsidian://marknest?…` (to a place in a book). */
+/** The action of Marknest's links, `obsidian://marknest?…` (to a place in a book). */
 export const PROTOCOL_ACTION = 'marknest';
 
 /**
@@ -48,26 +48,28 @@ export const PROTOCOL_ACTION = 'marknest';
  */
 export const CSS = {
   prefix: 'mn-',
-  /** Reserved: the class on the book reader's root, under which the adapted Readside styles are scoped. */
+  /** The class on the book reader's root, under which the adapted Readside styles are scoped. */
   bookScope: 'mn-app',
-  /** Reserved: book notes carry `cssclasses: [marknest]`; their colours are in styles.css, no snippet. */
+  /** On the book reader view's own `.view-content`: there styles.css keeps a phone's keyboard from taking the reader's height. */
+  readerView: 'mn-reader-view',
+  /** Book notes carry `cssclasses: [marknest]`; their colours are in styles.css, no snippet. */
   noteClass: 'marknest',
 } as const;
 
-/** Reserved: the callouts of book notes, as `[!mn-thought]`, `[!mn-thought|text]`, `[!mn-note]`. */
+/** The callouts of book notes, as `[!mn-thought]`, `[!mn-thought|text]`, `[!mn-note]`. */
 export const CALLOUT = {
   thought: 'mn-thought',
   note: 'mn-note',
 } as const;
 
-/** Reserved: the properties of a book note (its book, and how far it is read). */
+/** The properties of a book note (its book, and how far it is read). */
 export const PROPERTY = {
   book: 'marknest-book',
   progress: 'marknest-progress',
 } as const;
 
 /**
- * Reserved: the settings of the book features (data.json). Names that a version without them keeps
+ * The settings of the book features (data.json). Names that a version without them keeps
  * (settings.ts otherSettings), so none may mention a key, token, secret, password or credential.
  */
 export const BOOK_SETTING = {
@@ -75,20 +77,43 @@ export const BOOK_SETTING = {
   enabled: 'booksEnabled',
   /** The vault folder of the books' data (one JSON file a book, as Readside keeps them). */
   dataFolder: 'bookDataFolder',
+  /** On: PDFs open in Marknest (unless another plugin opens them). Off, the default: through "Open in Marknest". */
+  openPdfs: 'openPdfsInMarknest',
+  /** On: a PDF box just drawn goes to the clipboard as a picture at once. Off, the default. */
+  copyBoxImage: 'copyBoxImageOnDraw',
+  /** On, the default: each book's highlights and thoughts are written to its book note, a Markdown file. */
+  notesEnabled: 'bookNotesEnabled',
   /** The vault folder of the book notes. */
   notesFolder: 'bookNotesFolder',
 } as const;
 
 /**
- * Reserved: where the books go by default; both can be changed in the settings. Ordinary vault folders
+ * Where the books go by default; both can be changed in the settings. Ordinary vault folders
  * (not in the config folder, no dot), so git and Sync carry them; neither inside the other.
  */
 export const BOOK_FOLDER = {
   data: 'Marknest data',
   notes: 'Marknest',
+  /** Inside the book notes folder: the pictures of PDF boxes, one folder per note. */
+  pictures: 'Marknest images',
 } as const;
 
-/** Reserved: the window key that hands the book reader over to the next build when the plugin updates. */
+/**
+ * What the book reader keeps in localStorage, per device: whether the notebook and the contents are open and
+ * how wide, focus mode, and the first-thought hint once dismissed.
+ */
+export const STORAGE = {
+  focus: 'marknest.books.focus',
+  notebookOpen: 'marknest.books.notebook.open',
+  notebookWidth: 'marknest.books.notebook.width',
+  contentsOpen: 'marknest.books.contents.open',
+  contentsWidth: 'marknest.books.contents.width',
+  hintDismissed: 'marknest.books.hint.firstThought.dismissed',
+  /** The box pictures this device made, in Obsidian's storage for the vault (App.saveLocalStorage). */
+  boxPictures: 'marknest.books.boxPictures',
+} as const;
+
+/** The window key that hands the book reader over to the next build when the plugin updates. */
 export const UNLOADING_KEY = '__marknest-unloading';
 
 /** The block at the end of a note that holds its highlights and thoughts (store/format.ts writes it). */

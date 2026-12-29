@@ -1,8 +1,11 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as names from '../src/names';
-import { BLOCK_MARK, BOOK_FOLDER, BOOK_SETTING, CALLOUT, COMMAND, CSS, PLUGIN_ID, PROPERTY, PROTOCOL_ACTION, UNLOADING_KEY, VIEW } from '../src/names';
-import { otherSettings } from '../src/settings';
+import { SCOPE } from '../src/books/css/scope';
+import { PROTOCOL_ACTION as PROTOCOL_ACTION_IN_LINKS } from '../src/books/identity';
+import { BLOCK_MARK, BOOK_FOLDER, BOOK_SETTING, CALLOUT, COMMAND, CSS, PLUGIN_ID, PROPERTY, PROTOCOL_ACTION, STORAGE, UNLOADING_KEY, VIEW } from '../src/names';
+import { otherSettings, readSettings, settingsData } from '../src/settings';
 import { HEADER } from '../src/store/format';
 
 /**
@@ -24,7 +27,7 @@ const READSIDE_NAMES = [
   'Margin',
   '__margin-reader-unloading',
 ];
-const READSIDE_PREFIXES = ['margin-', 'rs-', 'readside-', '__margin'];
+const READSIDE_PREFIXES = ['margin-', 'margin.', 'rs-', 'readside-', '__margin'];
 
 /** Every string in the names module. */
 function allNames(v: unknown = names): string[] {
@@ -60,14 +63,43 @@ describe('Marknest’s names (src/names.ts)', () => {
     expect(HEADER.startsWith(`${BLOCK_MARK} `)).toBe(true);
   });
 
+  it('the book reader takes its names from here: view type, scope class, links, commands, stored keys', () => {
+    // (Read as text, as above: the reader's view needs Obsidian's FileView.)
+    const view = readFileSync('src/books/view/MarginView.tsx', 'utf8');
+    expect(view).toContain('export const VIEW_TYPE = VIEW.reader;');
+    expect(view).toContain('el.className = CSS.bookScope;');
+    expect(SCOPE).toBe(`.${CSS.bookScope}`);
+    expect(PROTOCOL_ACTION_IN_LINKS).toBe(PROTOCOL_ACTION);
+    expect(readFileSync('src/books/commands.ts', 'utf8')).not.toMatch(/\bid:\s*['"`]/);
+    // The shelf: its view type, its scope class and its command.
+    const shelf = readFileSync('src/books/shelf/ShelfView.tsx', 'utf8');
+    expect(shelf).toContain('export const SHELF_VIEW_TYPE = VIEW.shelf;');
+    expect(shelf).toContain('el.className = CSS.bookScope;');
+    expect(readFileSync('src/books/shelf/bookShelf.ts', 'utf8')).toContain('id: COMMAND.openShelf,');
+    for (const k of Object.values(STORAGE)) expect(k.startsWith(`${PLUGIN_ID}.books.`), k).toBe(true);
+    const reader = (readdirSync('src/books', { recursive: true }) as string[])
+      .filter((f) => /\.(ts|tsx)$/.test(f))
+      .map((f) => readFileSync(join('src/books', f), 'utf8'))
+      .join('\n');
+    expect(reader).not.toMatch(/localStorage\.\w+\(\s*['"`]/);
+    expect(reader).not.toMatch(/['"`]\.?margin-app\b/);
+  });
+
   it('command ids are all different', () => {
     const ids = Object.values(COMMAND);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('the book settings are kept by a version without them, and are none of today’s', () => {
-    const raw = Object.fromEntries(Object.values(BOOK_SETTING).map((k) => [k, 'x']));
-    expect(otherSettings(raw)).toEqual(raw);
+  it('the book settings come back from data.json as they went in, and are none of the note settings', () => {
+    const raw = {
+      [BOOK_SETTING.enabled]: true,
+      [BOOK_SETTING.dataFolder]: 'Books/data',
+      [BOOK_SETTING.openPdfs]: true,
+      [BOOK_SETTING.notesEnabled]: false,
+      [BOOK_SETTING.notesFolder]: 'Books/notes',
+    };
+    const back = settingsData(readSettings(raw, 'en'), otherSettings(raw));
+    for (const [k, v] of Object.entries(raw)) expect(back[k], k).toEqual(v);
     expect(Object.values(BOOK_SETTING)).not.toContain('translateTarget');
     expect(Object.values(BOOK_SETTING)).not.toContain('googleApiKeySecret');
   });

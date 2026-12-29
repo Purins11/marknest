@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { BOOK_DEFAULTS } from '../src/books/settings';
 import { otherSettings, readSettings, settingsData } from '../src/settings';
 import { languages, targetFor } from '../src/translate/languages';
 
 describe('settings (data.json)', () => {
-  it('reads only the target and the secret’s name', () => {
+  it('reads only the target, the secret’s name and the book settings', () => {
     const s = readSettings({ translateTarget: 'de', googleApiKeySecret: 'google-translate', googleApiKey: 'fake-value', extra: 1 }, 'ja');
-    expect(s).toEqual({ translateTarget: 'de', googleApiKeySecret: 'google-translate' });
+    expect(s).toEqual({ translateTarget: 'de', googleApiKeySecret: 'google-translate', ...BOOK_DEFAULTS });
   });
 
   it('settings it doesn’t know are written back as they were, beside its own', () => {
@@ -14,7 +15,9 @@ describe('settings (data.json)', () => {
     expect(other).toEqual({ readerZoom: 1.25, shelf: { sort: 'recent', hidden: ['a'] }, flag: false });
     const s = readSettings(raw, 'ja');
     s.translateTarget = 'fr';
-    expect(settingsData(s, other)).toEqual({ readerZoom: 1.25, shelf: { sort: 'recent', hidden: ['a'] }, flag: false, translateTarget: 'fr', googleApiKeySecret: 'google-translate' });
+    expect(settingsData(s, other)).toEqual({
+      readerZoom: 1.25, shelf: { sort: 'recent', hidden: ['a'] }, flag: false, translateTarget: 'fr', googleApiKeySecret: 'google-translate', ...BOOK_DEFAULTS,
+    });
     // Its own always win over a stale copy among the others.
     expect(settingsData(s, { translateTarget: 'xx' }).translateTarget).toBe('fr');
   });
@@ -31,14 +34,16 @@ describe('settings (data.json)', () => {
     const other = otherSettings(JSON.parse('{"__proto__": {"polluted": true}, "keep": 1}'));
     expect(Object.getPrototypeOf(other)).toBe(Object.prototype);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-    const out = settingsData({ translateTarget: 'en', googleApiKeySecret: '' }, other);
+    const out = settingsData({ translateTarget: 'en', googleApiKeySecret: '', ...BOOK_DEFAULTS }, other);
     expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
     expect(out.keep).toBe(1);
   });
 
   it('a value that can’t be right becomes the default', () => {
-    expect(readSettings({ translateTarget: 'xx', googleApiKeySecret: 'Not A Secret Name' }, 'ja')).toEqual({ translateTarget: 'ja', googleApiKeySecret: '' });
-    expect(readSettings(null, 'en')).toEqual({ translateTarget: 'en', googleApiKeySecret: '' });
+    expect(readSettings({ translateTarget: 'xx', googleApiKeySecret: 'Not A Secret Name', booksEnabled: 'yes', bookDataFolder: 3 }, 'ja')).toEqual({
+      translateTarget: 'ja', googleApiKeySecret: '', ...BOOK_DEFAULTS,
+    });
+    expect(readSettings(null, 'en')).toEqual({ translateTarget: 'en', googleApiKeySecret: '', ...BOOK_DEFAULTS });
   });
 
   it('the default target follows Obsidian’s language', () => {
