@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { discardIfEmpty } from '../src/notebook/drafts';
+import { NOTEBOOK_BUTTON, showNotebookCount } from '../src/notebook/headerButton';
 import { notebookGroups, type Placed } from '../src/notebook/model';
 import { NotebookPanel, NEW_THOUGHT_PLACEHOLDER, type NotebookActions } from '../src/notebook/NotebookPanel';
 import { parseNote } from '../src/store/format';
@@ -95,7 +96,7 @@ describe('an empty new thought removes itself (as in Readside)', () => {
 });
 
 describe('NotebookPanel', () => {
-  function setup(overrides: Partial<NotebookActions> = {}, drafts: string[] = [], focusId: string | null = null) {
+  function setup(overrides: Partial<NotebookActions> = {}, drafts: string[] = [], focusId: string | null = null, phone = false) {
     const h = { ...(highlight('h1', 'The river was low', 1) as Highlight), note: 'Remember this.' };
     const t1 = thought('t1', 2, { on: 'h1', at: h.parts[0] }, 'A **thought**.');
     const t2 = thought('t2', 3, { at: P('We walked along') });
@@ -123,7 +124,7 @@ describe('NotebookPanel', () => {
       sections: ['', 'Morning', 'Morning'],
     });
     const utils = render(
-      <NotebookPanel title="walk" groups={groups} placesKnown focusId={focusId} focusSeq={1} fresh={new Set()} drafts={new Set(drafts)} phone={false} actions={actions} />,
+      <NotebookPanel title="walk" groups={groups} placesKnown focusId={focusId} focusSeq={1} fresh={new Set()} drafts={new Set(drafts)} phone={phone} actions={actions} />,
     );
     return { actions, h, t1, t2, ...utils };
   }
@@ -185,15 +186,47 @@ describe('NotebookPanel', () => {
     expect(undo).toHaveBeenCalled();
   });
 
-  it('+ Here and + General; + Here waits for a reading view', () => {
+  it('one + for a thought: on the paragraph being read or on the whole note; the paragraph waits for a reading view', () => {
     const { actions, unmount } = setup();
-    fireEvent.click(screen.getByRole('button', { name: '+ Here' }));
-    fireEvent.click(screen.getByRole('button', { name: '+ General' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a thought' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'On the paragraph you’re reading' }));
     expect(actions.addHere).toHaveBeenCalled();
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a thought' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'On the whole note' }));
     expect(actions.addGeneral).toHaveBeenCalled();
     unmount();
     setup({ addHere: undefined });
-    expect((screen.getByRole('button', { name: '+ Here' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a thought' }));
+    const here = screen.getByRole('menuitem', { name: /^On the paragraph you’re reading/ }) as HTMLButtonElement;
+    expect(here.disabled).toBe(true);
+    expect(here.textContent).toContain('Open the note in reading view first');
+    expect(screen.queryByRole('button', { name: /\+ Here|\+ General/ })).toBeNull();
+  });
+
+  it('is called Marknest; on a phone its back button goes back to the note', () => {
+    const back = vi.fn();
+    const { unmount } = setup({ back });
+    expect(screen.getByRole('heading', { name: 'Marknest' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Back to note/ })).toBeNull();
+    unmount();
+    setup({ back }, [], null, true);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to note' }));
+    expect(back).toHaveBeenCalled();
+  });
+
+  it('the header’s notebook button counts the note’s highlights and thoughts, none at 0', () => {
+    const button = document.createElement('div');
+    button.setAttribute('aria-label', NOTEBOOK_BUTTON);
+    showNotebookCount(button, 3);
+    expect(button.querySelector('.mn-action-count')?.textContent).toBe('3');
+    expect(button.getAttribute('aria-label')).toBe('Marknest notebook (3)');
+    showNotebookCount(button, 12);
+    expect(button.querySelectorAll('.mn-action-count')).toHaveLength(1);
+    expect(button.querySelector('.mn-action-count')?.textContent).toBe('12');
+    showNotebookCount(button, 0);
+    expect(button.querySelector('.mn-action-count')).toBeNull();
+    expect(button.getAttribute('aria-label')).toBe('Marknest notebook');
   });
 
   it('a stored thought reads back as one', () => {

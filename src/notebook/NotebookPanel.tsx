@@ -19,7 +19,7 @@ export interface NotebookActions {
   /** A thought on the paragraph at the reading line. None: the note is not in a reading view. */
   addHere?: () => void;
   addGeneral(): void;
-  /** A phone: back to the text. */
+  /** A phone: back to the note. */
   back?: () => void;
   /** Esc in an editor: the keyboard goes back to the text. */
   escape?: () => void;
@@ -72,27 +72,23 @@ export function NotebookPanel({ title, groups, placesKnown, focusId, focusSeq, f
     <div className="mn-notebook" ref={rootRef}>
       <header className="mn-nb-bar">
         {phone && actions.back && (
-          <button type="button" className="mn-nb-back" onClick={actions.back} aria-label="Back to the text">
-            ‹ Text
+          <button type="button" className="mn-nb-back" onClick={actions.back}>
+            <span aria-hidden="true">‹ </span>Back to note
           </button>
         )}
-        <h2 className="mn-nb-title">Notebook</h2>
+        <h2 className="mn-nb-title">Marknest</h2>
         {title && <span className="mn-nb-count">{count === 1 ? '1 entry' : `${count} entries`}</span>}
         {title && (
-          <span className="mn-nb-adds">
-            <button
-              type="button"
-              className="mn-nb-add"
-              disabled={!actions.addHere}
-              title={actions.addHere ? 'A thought on the paragraph at the top of the text' : 'Open the note in reading view first'}
-              onClick={actions.addHere}
-            >
-              + Here
-            </button>
-            <button type="button" className="mn-nb-add" title="A thought on the whole note" onClick={actions.addGeneral}>
-              + General
-            </button>
-          </span>
+          // One +: a thought on the paragraph at the top of the text (in a reading view), or on the whole note.
+          <EntryMenu
+            label="Add a thought"
+            glyph="+"
+            buttonClass="mn-nb-add"
+            items={[
+              { label: 'On the paragraph you’re reading', disabled: !actions.addHere, hint: actions.addHere ? undefined : 'Open the note in reading view first', onSelect: () => actions.addHere?.() },
+              { label: 'On the whole note', onSelect: actions.addGeneral },
+            ]}
+          />
         )}
       </header>
       {title && <p className="mn-nb-note-name">{title}</p>}
@@ -102,7 +98,7 @@ export function NotebookPanel({ title, groups, placesKnown, focusId, focusSeq, f
         ) : count === 0 ? (
           <p className="mn-nb-empty">
             {phone
-              ? 'Highlights and thoughts for this note appear here. Select text and tap a colour or Thought, or tap + Here, to add one.'
+              ? 'Highlights and thoughts for this note appear here. Select text and tap a colour or Thought, or tap +, to add one.'
               : 'Highlights and thoughts for this note appear here. Select text and press T, or click + beside a paragraph, to add a thought.'}
           </p>
         ) : (
@@ -378,8 +374,17 @@ function ThoughtEditor({
   );
 }
 
-/** The ⋯ button and its small menu (as in Readside's notebook entries). */
-function EntryMenu({ label, items }: { label: string; items: { label: string; danger?: boolean; onSelect: () => void }[] }) {
+interface MenuItem {
+  label: string;
+  danger?: boolean;
+  /** Shown, but can't be chosen; `hint` says why. */
+  disabled?: boolean;
+  hint?: string;
+  onSelect: () => void;
+}
+
+/** The ⋯ button and its small menu (as in Readside's notebook entries); the bar's + is one too. */
+function EntryMenu({ label, items, glyph = '⋯', buttonClass = 'mn-nb-menu-btn' }: { label: string; items: MenuItem[]; glyph?: string; buttonClass?: string }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -400,8 +405,8 @@ function EntryMenu({ label, items }: { label: string; items: { label: string; da
   }, [open]);
   return (
     <span className="mn-nb-menu-wrap" ref={wrap}>
-      <button type="button" className="mn-nb-menu-btn" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        ⋯
+      <button type="button" className={buttonClass} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {glyph}
       </button>
       {open && (
         <span className="mn-nb-menu" role="menu">
@@ -411,12 +416,14 @@ function EntryMenu({ label, items }: { label: string; items: { label: string; da
               type="button"
               role="menuitem"
               className={cx('mn-nb-menu-item', it.danger && 'danger')}
+              disabled={it.disabled}
               onClick={() => {
                 setOpen(false);
                 it.onSelect();
               }}
             >
               {it.label}
+              {it.disabled && it.hint && <span className="mn-nb-menu-hint">{it.hint}</span>}
             </button>
           ))}
         </span>

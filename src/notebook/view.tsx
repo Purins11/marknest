@@ -30,7 +30,7 @@ export interface NotebookDeps {
   toText(path: string): void;
 }
 
-/** The notebook beside the note (the right sidebar; on a phone, its drawer, a button away). */
+/** The notebook beside the note (the right sidebar; on a phone, its drawer, the header's button away). */
 export class NotebookView extends ItemView {
   private root: Root | null = null;
 
@@ -46,7 +46,7 @@ export class NotebookView extends ItemView {
   }
 
   getDisplayText(): string {
-    return 'Marknest notebook';
+    return 'Marknest';
   }
 
   getIcon(): string {

@@ -2,8 +2,8 @@
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 /**
  * Placement for the reader's floating UI (the selection popover, the page menu, the zoom menu), pure but
- * for floatBounds. In Obsidian the reader is one pane among others and its root clips what overflows it,
- * so a floating thing must stay inside the reader's own box, not merely inside the window.
+ * for floatBounds and bottomBarsTop. In Obsidian the reader is one pane among others and its root clips
+ * what overflows it, so a floating thing must stay inside the reader's own box, not merely inside the window.
  */
 
 export interface Bounds {
@@ -34,14 +34,28 @@ export function intersect(a: Bounds, b: Bounds): Bounds {
 }
 
 /**
+ * Where Obsidian's bars along the bottom of a phone's screen begin (its navigation bar; its toolbar while a
+ * note is edited): the top of the highest one shown in the window's lower half, else the window's bottom.
+ * They sit over the page, so what floats stays above them.
+ */
+export function bottomBarsTop(doc: Document, bottom: number): number {
+  let top = bottom;
+  for (const bar of Array.from(doc.querySelectorAll('.mobile-navbar, .mobile-toolbar'))) {
+    const r = bar.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && r.top > bottom / 2 && r.top < top) top = r.top;
+  }
+  return top;
+}
+
+/**
  * The box `el`'s floating UI must stay in (viewport coordinates): the reader's rect (the reading view, `.mn-reader`)
- * intersected with the element's window. Without a root, or with one not laid
- * out (0 wide or high), that window.
+ * intersected with the element's window, above Obsidian's bottom bars on a phone. Without a root, or with one
+ * not laid out (0 wide or high), that window.
  */
 export function floatBounds(el: Element | null): Bounds {
   // The window the element lives in: an Obsidian popout window is not the main `window`.
   const view = el?.ownerDocument?.defaultView ?? window;
-  const win: Bounds = { left: 0, top: 0, right: view.innerWidth, bottom: view.innerHeight };
+  const win: Bounds = { left: 0, top: 0, right: view.innerWidth, bottom: bottomBarsTop(view.document, view.innerHeight) };
   const root = el?.closest('.mn-reader') ?? null;
   if (!root) return win;
   const r = root.getBoundingClientRect();

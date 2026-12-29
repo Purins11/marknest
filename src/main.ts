@@ -1,5 +1,6 @@
 import { getLanguage, MarkdownView, Notice, Platform, Plugin, TFile, type WorkspaceLeaf } from 'obsidian';
 import { COMMAND } from './names';
+import { NOTEBOOK_BUTTON, showNotebookCount } from './notebook/headerButton';
 import { NotebookHub } from './notebook/hub';
 import { NOTEBOOK_VIEW, NotebookView } from './notebook/view';
 import { ReadingSession, type Draft, type SessionHost } from './reader/session';
@@ -18,7 +19,7 @@ import type { Thought } from './store/types';
  * Stage 1: the block (written, read, merged), and highlighting in the reading view: five colours, copy,
  * delete with undo.
  * Stage 2: notes on highlights, thoughts (on a highlight, a paragraph or the whole note), and the notebook
- * beside the note (on a phone, a button away).
+ * beside the note (on a phone, a drawer: the header's button, with the count on it).
  * Stage 3: Translate, with Google Cloud Translation (the key in Obsidian's SecretStorage).
  */
 export default class MarknestPlugin extends Plugin {
@@ -26,8 +27,10 @@ export default class MarknestPlugin extends Plugin {
   private sessions = new Map<WorkspaceLeaf, ReadingSession>();
   private hub = new NotebookHub();
   /** Markdown views that have the notebook button in their header, and the buttons (removed on unload). */
-  private withAction = new WeakSet<MarkdownView>();
+  private withAction = new WeakMap<MarkdownView, HTMLElement>();
   private actions: HTMLElement[] = [];
+  /** On a phone or tablet: each session's count kept on its view's notebook button, and how to stop it. */
+  private counting = new Map<ReadingSession, () => void>();
   settings!: MarknestSettings;
   /** Settings in data.json that this version doesn't know: kept as they were (otherSettings). */
   private otherData: Record<string, unknown> = {};
@@ -220,7 +223,7 @@ export default class MarknestPlugin extends Plugin {
   }
 
   onunload(): void {
-    for (const s of this.sessions.values()) s.destroy();
+    for (const s of this.sessions.values()) this.endSession(s);
     this.sessions.clear();
     for (const el of this.actions) el.remove();
     this.actions = [];
@@ -250,6 +253,18 @@ export default class MarknestPlugin extends Plugin {
     if (report || repaired) new Notice(repaired ? `Marknest repaired ${repaired} note${repaired === 1 ? '' : 's'} left with git conflicts in their highlights.` : 'Marknest found no git conflicts in highlights.');
   }
 
+  /** A session's count on its view's notebook button. */
+  private showCount(view: MarkdownView, s: ReadingSession): void {
+    const button = this.withAction.get(view);
+    if (button) showNotebookCount(button, s.getUi().count);
+  }
+
+  private endSession(s: ReadingSession): void {
+    this.counting.get(s)?.();
+    this.counting.delete(s);
+    s.destroy();
+  }
+
   private isWatched(path: string): boolean {
     for (const s of this.sessions.values()) if (s.boundPath === path) return true;
     return false;
@@ -269,7 +284,7 @@ export default class MarknestPlugin extends Plugin {
       live.add(leaf);
       let s = this.sessions.get(leaf);
       if (s && (s.rootEl !== readingEl || !s.rootEl.isConnected)) {
-        s.destroy();
+        this.endSession(s);
         s = undefined;
       }
       if (!s) {
@@ -287,10 +302,15 @@ export default class MarknestPlugin extends Plugin {
           this.host,
         );
         this.sessions.set(leaf, s);
+        if (this.host.phone) {
+          const counted = s;
+          this.counting.set(counted, counted.subscribeUi(() => this.showCount(view, counted)));
+        }
       }
       if (!this.withAction.has(view)) {
-        this.withAction.add(view);
-        this.actions.push(view.addAction('notebook-pen', 'Marknest notebook', () => void this.openNotebook(view.file?.path ?? null)));
+        const button = view.addAction('notebook-pen', NOTEBOOK_BUTTON, () => void this.openNotebook(view.file?.path ?? null));
+        this.withAction.set(view, button);
+        this.actions.push(button);
       }
       const path = view.file?.extension === 'md' ? view.file.path : null;
       s.bind(path);
@@ -298,7 +318,7 @@ export default class MarknestPlugin extends Plugin {
     }
     for (const [leaf, s] of this.sessions) {
       if (!live.has(leaf)) {
-        s.destroy();
+        this.endSession(s);
         this.sessions.delete(leaf);
       }
     }

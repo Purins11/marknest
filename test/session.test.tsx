@@ -296,7 +296,7 @@ describe('ReadingSession in a reading view', () => {
     expect(t.leaf.querySelector('.mn-marks .mn-mark.mn-mark-ink')).toBeTruthy();
   });
 
-  it('on a phone: no "+" (no hover), and a notebook button with the count', async () => {
+  it('on a phone: no "+" (no hover), no notebook button of its own (the header’s has the count), and the count', async () => {
     const t = await setup(true);
     const p = t.readingEl.querySelectorAll('.el-p')[1] as HTMLElement;
     p.getBoundingClientRect = () => new DOMRect(10, 100, 600, 40);
@@ -307,9 +307,9 @@ describe('ReadingSession in a reading view', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Highlight yellow (1)' }));
     });
     await t.settle();
-    const fab = screen.getByRole('button', { name: 'Open the notebook (1)' });
-    fireEvent.click(fab);
-    expect(t.host.openNotebook).toHaveBeenCalledWith('walk.md');
+    expect(screen.queryByRole('button', { name: /Open the notebook/ })).toBeNull();
+    expect(t.leaf.querySelector('.mn-fab')).toBeNull();
+    expect(t.session.getUi().count).toBe(1);
   });
 
   it('places for the notebook: each highlight and thought, and the section it is under', async () => {
