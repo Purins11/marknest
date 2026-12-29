@@ -78,4 +78,9 @@ the decisions and the way of working; `src/names.ts` holds the names.
    entries, what relates to one, thoughts written there into the book). An Inbox mark ("Done, nothing to add")
    is kept for every device, a file a book in the book data folder's `hub/`; each mark keeps when it was made,
    so two devices' files merge by taking the newer mark of each highlight. Readside's marks are not imported.
-10. Switch over: the test vault, then the everyday vault, with a backup first.
+10. Switch over: the test vault, then the everyday vault, with a backup first. 10a: the books merged into main and
+    released as 0.2.0-beta.1 (off by default). 10b: once every plugin has loaded, while Readside is off, Marknest
+    opens Readside's links (`obsidian://readside?…`, `obsidian://margin?…`), so notes keep their links without
+    being rewritten; it lets go of them the moment Readside (turned on) registers them, and takes them only at
+    start, so a Readside turned off needs Obsidian restarted. Then the switch rehearsed in the test vault. 10c: the
+    everyday vault, backed up first; the switch is made in the user's own Obsidian, and checked by reading only.

@@ -11,6 +11,7 @@ const OWN = new Set([
   'src/books/env.d.ts',
   'src/books/feature.ts',
   'src/books/importReadside.ts',
+  'src/books/readsideLinks.ts',
   'src/books/settings.ts',
   'src/books/shelf/bookShelf.ts',
   'src/books/shelf/inboxMarks.ts',
@@ -23,6 +24,7 @@ const OWN = new Set([
   'test/books/bookNotePictures.test.ts',
   'test/books/plugin.ts',
   'test/books/provenance.test.ts',
+  'test/books/readsideLinks.test.ts',
   'test/books/readerEntry.ts',
 ]);
 const AT = /^at commit [0-9a-f]{7,40}: (src|obsidian\/src|obsidian\/test)\/[\w/.-]+\.(tsx?|css)( \(\w+\))?\.$/;

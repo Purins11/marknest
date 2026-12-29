@@ -9,7 +9,7 @@
 // (Google, as for notes: no downloads); the book notes through notes/bookNotes.ts, with the pictures of PDF boxes,
 // which the reader's list shows too; the shelf and covers in shelf/bookShelf.ts, which loads pdf.js and reads books
 // through the reader (loadPdf, readBytes), and which the reader's Shelf button opens; a box's picture can be
-// copied; Marknest in what the user reads.
+// copied; Marknest in what the user reads; Readside's links open in Marknest while Readside is off (readsideLinks.ts).
 import {
   FileView,
   loadPdfJs,
@@ -30,6 +30,8 @@ import {
 import './App.css';
 import { COMMAND, PROTOCOL_ACTION, UNLOADING_KEY } from '../names';
 import { VaultBackend } from './backend/vaultBackend';
+import { READSIDE_ID } from './importReadside';
+import { ReadsideLinks, type LinkRegistry } from './readsideLinks';
 import { BacklinkIndex } from './backlinks';
 import { registerViewCommands } from './commands';
 import { confirmModal } from './confirmModal';
@@ -156,6 +158,8 @@ export class BookReader implements StoreWatcher {
   /** The split leaf backlinks open in (reused while it is still in the workspace). */
   private backlinkLeaf: WorkspaceLeaf | null = null;
   /** Opens the shelf (set by the shelf as it loads). */
+  /** Readside's links, taken while Readside is off (tests). */
+  readsideLinks: ReadsideLinks | null = null;
   showShelf: (() => void) | null = null;
   /** Told when a book has opened: its cover is made in the background (set by the shelf). */
   bookOpened: ((bookId: string) => void) | null = null;
@@ -319,6 +323,21 @@ export class BookReader implements StoreWatcher {
     p.registerEvent(this.app.vault.on('delete', (file: TAbstractFile) => backlinks.deleted(file)));
 
     p.registerObsidianProtocolHandler(PROTOCOL_ACTION, (params) => this.openLink(params));
+    // Readside's links, once every plugin has loaded and only while Readside is off.
+    const readsideLinks = new ReadsideLinks({
+      registry: () => {
+        const r = (this.app.workspace as unknown as { protocolHandler?: Partial<LinkRegistry> }).protocolHandler;
+        return r && r.handlers instanceof Map && typeof r.register === 'function' && typeof r.unregister === 'function' ? (r as LinkRegistry) : null;
+      },
+      readsideOn: () => {
+        const enabled = (this.app as unknown as { plugins?: { enabledPlugins?: unknown } }).plugins?.enabledPlugins;
+        return enabled instanceof Set ? enabled.has(READSIDE_ID) : true;
+      },
+      open: (params) => void this.openLink(params),
+    });
+    this.readsideLinks = readsideLinks;
+    this.app.workspace.onLayoutReady(() => readsideLinks.claim());
+    p.register(() => readsideLinks.release());
     p.addCommand({
       id: COMMAND.openCurrentFile,
       name: 'Open current book',
