@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/recoveryNotice.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: Marknest in the messages.
+// Changed for Marknest: Marknest in the messages, and books are PDFs or EPUBs in them.
 import type { RecoveryEvent } from './store/bookStore';
 
 const quoted = (name: string) => `“${name}”`;
@@ -29,11 +29,11 @@ export function recoveryMessage(e: RecoveryEvent): string {
       const head = `Marknest’s index of books was damaged and has been rebuilt from the book files. The damaged copy is kept as ${e.keptAs}.`;
       const n = e.books.length;
       if (n === 0) return head;
-      return `${head} ${count(n)} came back with ${n === 1 ? 'its' : 'their'} highlights and thoughts: ${names(e.books)}. ${n === 1 ? 'It reconnects' : 'Each reconnects'} when its PDF is opened in Marknest.`;
+      return `${head} ${count(n)} came back with ${n === 1 ? 'its' : 'their'} highlights and thoughts: ${names(e.books)}. ${n === 1 ? 'It reconnects' : 'Each reconnects'} when its PDF or EPUB is opened in Marknest.`;
     }
     case 'orphans-swept': {
       const n = e.books.length;
-      return `Marknest found ${count(n)} not linked to a PDF in this vault: ${names(e.books)}. Their highlights and thoughts are kept, marked missing.`;
+      return `Marknest found ${count(n)} not linked to a PDF or EPUB in this vault: ${names(e.books)}. Their highlights and thoughts are kept, marked missing.`;
     }
   }
 }

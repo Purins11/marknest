@@ -59,8 +59,8 @@ describe('messages', () => {
 
   it('a repair on load is named, as Marknest', () => {
     expect(recoveryMessage({ kind: 'book-kept-aside', bookId: 'b', name: 'A book', keptAs: 'x.corrupt' })).toMatch(/^Marknest: the saved highlights .*“A book”/);
-    expect(recoveryMessage({ kind: 'index-rebuilt', keptAs: 'i.corrupt', books: [{ bookId: 'b', name: 'A' }] })).toMatch(/^Marknest’s index .* opened in Marknest\.$/);
-    expect(recoveryMessage({ kind: 'orphans-swept', books: [{ bookId: 'b', name: 'A' }] })).toMatch(/^Marknest found 1 book/);
+    expect(recoveryMessage({ kind: 'index-rebuilt', keptAs: 'i.corrupt', books: [{ bookId: 'b', name: 'A' }] })).toMatch(/^Marknest’s index .* when its PDF or EPUB is opened in Marknest\.$/);
+    expect(recoveryMessage({ kind: 'orphans-swept', books: [{ bookId: 'b', name: 'A' }] })).toMatch(/^Marknest found 1 book not linked to a PDF or EPUB in this vault: /);
     for (const kind of ['book-kept-aside', 'backup-restored', 'index-rebuilt', 'orphans-swept'] as const) {
       const e = { kind, bookId: 'b', name: 'A', keptAs: 'k', backup: 'bk', books: [] };
       expect(recoveryMessage(e as never)).not.toMatch(/Readside|Margin/);

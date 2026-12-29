@@ -2,7 +2,8 @@
 // at commit 51f9634: obsidian/src/store/bookStore.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, the text shown when a change can't be saved, the log names, the index key of a missing book,
-// and parseIndex, parseBookFile, localDay and ORPHAN exported (for the import from Readside).
+// parseIndex, parseBookFile, localDay and ORPHAN exported (for the import from Readside), and a swept book whose PDF or EPUB
+// is still at its path not reported (another device's book: the index is each device's own).
 import { parseLocation, spotOf } from '../model/location';
 import { displayTitle } from '../model/titles';
 import type { BookEntry } from '../model/types';
@@ -232,7 +233,11 @@ export type RecoveryEvent =
    * files; `books` are the ones that came back as missing (they are not reported again as orphans-swept).
    */
   | { kind: 'index-rebuilt'; keptAs: string; books: { bookId: string; name: string }[] }
-  /** Book files the index did not reference came back as missing books. */
+  /**
+   * Book files the index did not reference came back as missing books. Marknest: only those whose PDF or EPUB
+   * is not at the path they name. One that is there is a book another device made (each device keeps its own
+   * index): it joins quietly, and reattaches when it is opened.
+   */
   | { kind: 'orphans-swept'; books: { bookId: string; name: string }[] };
 
 /** A recovery before the index is read: the name is filled in once it is. */
@@ -240,7 +245,7 @@ type RawRecovery =
   | { kind: 'book-kept-aside'; bookId: string; keptAs: string }
   | { kind: 'backup-restored'; bookId: string; title: string | null; keptAs: string; backup: string }
   | { kind: 'index-rebuilt'; keptAs: string }
-  | { kind: 'orphans-swept'; books: { bookId: string; title: string | null }[] };
+  | { kind: 'orphans-swept'; books: { bookId: string; title: string | null; atPath: boolean }[] };
 
 /** A deep read-only view: what `file()` and `peek()` hand out, so only `mutate` can change a book. */
 export type DeepReadonly<T> = T extends (infer U)[]
@@ -472,7 +477,7 @@ export class BookStore {
    */
   private async sweep(): Promise<void> {
     const referenced = new Set(Object.values(this.index.entries).map((e) => e.bookId));
-    const swept: { bookId: string; title: string | null }[] = [];
+    const swept: { bookId: string; title: string | null; atPath: boolean }[] = [];
     for (const f of (await this.adapter.list(this.booksDir)).files) {
       if (!f.endsWith('.json')) continue;
       const id = f.slice(this.booksDir.length + 1, -'.json'.length);
@@ -488,7 +493,10 @@ export class BookStore {
       const fp = typeof file.book.contentHash === 'string' && FINGERPRINT.test(file.book.contentHash) ? file.book.contentHash : '';
       this.index.entries[key] = { bookId: id, fingerprint: fp, missing: true };
       referenced.add(id);
-      swept.push({ bookId: id, title: typeof file.book.title === 'string' ? file.book.title : null });
+      // Marknest: its PDF or EPUB still at the path it names (a book another device made; a sync brought it).
+      const path = typeof file.book.path === 'string' ? file.book.path : '';
+      const atPath = !!path && (await this.adapter.exists(path).catch(() => false));
+      swept.push({ bookId: id, title: typeof file.book.title === 'string' ? file.book.title : null, atPath });
     }
     if (swept.length) {
       this.recovered.push({ kind: 'orphans-swept', books: swept });
@@ -588,7 +596,10 @@ export class BookStore {
       else if (r.kind === 'backup-restored') {
         event = { kind: r.kind, bookId: r.bookId, name: this.nameOf(r.bookId, r.title), keptAs: r.keptAs, backup: r.backup };
       } else if (r.kind === 'orphans-swept') {
-        event = { kind: 'orphans-swept', books: named(r.books) };
+        // Marknest: a book at its path is another device's; only the others are worth a word.
+        const unlinked = r.books.filter((b) => !b.atPath);
+        if (!unlinked.length) continue;
+        event = { kind: 'orphans-swept', books: named(unlinked) };
       } else continue;
       for (const l of this.recoveryListeners) {
         try {

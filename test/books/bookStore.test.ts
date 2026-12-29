@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/test/bookStore.test.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths and the index key of a missing book.
+// Changed for Marknest: import paths, the index key of a missing book, and swept books at their path left unreported.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryAdapter } from './memoryAdapter';
 import { BACKUPS_KEPT, BookStore, WRITE_COALESCE_MS, type RecoveryEvent } from '../../src/books/store/bookStore';
@@ -699,6 +699,45 @@ describe('BookStore: load() reports what it recovered', () => {
     const events = recorded(s);
     await s.load();
     expect(events).toEqual([]);
+  });
+
+  it('a swept book whose PDF or EPUB is at its path is another device’s: it joins quietly; only the others are named', async () => {
+    putBook('id-a', 'Books/a.pdf', FP('a'));
+    putBook('id-b', 'Books/b.pdf', FP('b'));
+    putBook('id-c', 'Books/c.epub', FP('c'));
+    adapter.files.set('Books/a.pdf', '%PDF-1.4 a');
+    adapter.files.set('Books/c.epub', 'PK c');
+    putIndex({});
+    const s = make();
+    const events = recorded(s);
+    await s.load();
+    expect(events).toEqual([{ kind: 'orphans-swept', books: [{ bookId: 'id-b', name: 'id-b' }] }]);
+    // Each is still kept as missing, and reattaches when its file is opened.
+    for (const id of ['id-a', 'id-b', 'id-c']) expect(s.entry(`marknest-missing:${id}`)?.missing).toBe(true);
+    expect((await s.openPath('Books/a.pdf', FP('a'), 'a')).book.id).toBe('id-a');
+    expect(s.entry('Books/a.pdf')).toEqual({ bookId: 'id-a', fingerprint: FP('a'), missing: false });
+    expect(s.entry('marknest-missing:id-a')).toBeNull();
+  });
+
+  it('when every swept book is at its path, load() reports nothing', async () => {
+    putBook('id-a', 'Books/a.pdf', FP('a'));
+    adapter.files.set('Books/a.pdf', '%PDF-1.4 a');
+    putIndex({});
+    const s = make();
+    const events = recorded(s);
+    await s.load();
+    expect(events).toEqual([]);
+    expect(s.entry('marknest-missing:id-a')?.missing).toBe(true);
+  });
+
+  it('a rebuilt index still names every book it swept back, at its path or not', async () => {
+    putBook('id-a', 'Books/a.pdf', FP('a'));
+    adapter.files.set('Books/a.pdf', '%PDF-1.4 a');
+    adapter.files.set(`${ROOT}/index.json`, 'garbage{');
+    const s = make();
+    const events = recorded(s);
+    await s.load();
+    expect(events).toEqual([{ kind: 'index-rebuilt', keptAs: filesLike(`${ROOT}/index.json.corrupt-`)[0], books: [{ bookId: 'id-a', name: 'id-a' }] }]);
   });
 
   it('a damaged book restored from its backup, named by its title', async () => {
