@@ -1,6 +1,6 @@
 {
   "name": "marknest",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "description": "Highlights and notes in plain Markdown notes, kept inside the note itself.",
   "license": "MIT",
   "private": true,
