@@ -2,7 +2,7 @@
  * Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
  * at commit 51f9634: src/features/notebook/notebook.css.
  * Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
- * Changed for Marknest: nothing.
+ * Changed for Marknest: the back button, where the notebook covers the page (.notebook-back).
  */
 /* Notebook styles (spec §6). App.css tokens only, so light and dark follow the system. */
 
@@ -76,6 +76,22 @@
   padding: 12px 16px 6px;
 }
 .notebook-title { margin: 0; font-size: var(--fs-body); font-weight: 600; }
+/* Marknest: where the notebook covers the page (App.css: the reader body up to 560px, a phone), the way back to the book. */
+.notebook-back {
+  display: none;
+  flex: none;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--accent);
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+@container mn-reader-body (max-width: 560px) {
+  .notebook-back { display: inline; }
+}
 .notebook-count { font-size: var(--fs-meta); color: var(--text-2); font-variant-numeric: tabular-nums; }
 /* Notes elsewhere that link into the book: said quietly, at the bar's far end. */
 .notebook-linked {

@@ -1,12 +1,13 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/lib/floating.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: Marknest’s scope class.
+// Changed for Marknest: Marknest’s scope class, and the window’s bottom above Obsidian’s bottom bars on a phone.
 /**
  * Placement for the reader's floating UI (the selection popover, the page menu, the zoom menu), pure but
  * for floatBounds. In Obsidian the reader is one pane among others and its root clips what overflows it,
  * so a floating thing must stay inside the reader's own box, not merely inside the window.
  */
+import { bottomBarsTop } from '../../lib/floating';
 
 export interface Bounds {
   left: number;
@@ -43,7 +44,8 @@ export function intersect(a: Bounds, b: Bounds): Bounds {
 export function floatBounds(el: Element | null): Bounds {
   // The window the element lives in: an Obsidian popout window is not the main `window`.
   const view = el?.ownerDocument?.defaultView ?? window;
-  const win: Bounds = { left: 0, top: 0, right: view.innerWidth, bottom: view.innerHeight };
+  // Marknest: on a phone, Obsidian's navigation bar (and the editing toolbar) float over the bottom of the reader.
+  const win: Bounds = { left: 0, top: 0, right: view.innerWidth, bottom: bottomBarsTop(view.document, view.innerHeight) };
   const root = el?.closest('.reader') ?? el?.closest('.mn-app') ?? null;
   if (!root) return win;
   const r = root.getBoundingClientRect();

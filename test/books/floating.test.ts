@@ -3,7 +3,7 @@
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths.
 import { describe, expect, it } from 'vitest';
-import { placeOver } from '../../src/books/lib/floating';
+import { floatBounds, placeOver } from '../../src/books/lib/floating';
 
 const bounds = { left: 0, top: 0, right: 400, bottom: 800 };
 const size = { width: 200, height: 40 };
@@ -32,5 +32,25 @@ describe('placeOver', () => {
     const p = placeOver({ ...mid, top: 740, bottom: 760 }, size, bounds, 28, undefined, true);
     expect(p.below).toBe(false);
     expect(p.top).toBe(740 - 28 - 40);
+  });
+});
+
+describe('floatBounds on a phone (Marknest)', () => {
+  it('ends above Obsidian’s navigation bar, which floats over the reader', () => {
+    const reader = document.createElement('div');
+    reader.className = 'reader';
+    reader.getBoundingClientRect = () => new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+    const nav = document.createElement('div');
+    nav.className = 'mobile-navbar';
+    nav.getBoundingClientRect = () => new DOMRect(40, window.innerHeight - 86, 300, 52);
+    document.body.append(reader, nav);
+    try {
+      expect(floatBounds(reader).bottom).toBe(window.innerHeight - 86);
+      nav.remove();
+      expect(floatBounds(reader).bottom).toBe(window.innerHeight);
+    } finally {
+      reader.remove();
+      nav.remove();
+    }
   });
 });

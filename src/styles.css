@@ -323,6 +323,11 @@
 }
 /* On a phone or tablet, above Obsidian's navigation bar (the room it keeps for it under every view). */
 .is-mobile .mn-toasts { bottom: calc(var(--view-bottom-spacing, 0px) + 12px); }
+/* The book reader's toasts, focus mode's pill and the notebook's end, likewise (App.css, focus.css, notebook.css). */
+.is-mobile .mn-app .toasts { bottom: calc(var(--view-bottom-spacing, 0px) + 12px); }
+.is-mobile .mn-app .reader[data-focus] .toasts { bottom: calc(var(--view-bottom-spacing, 0px) + 64px); }
+.is-mobile .mn-app .focus-pill-area { bottom: calc(var(--view-bottom-spacing, 0px) + 10px); }
+.is-mobile .mn-app .notebook-scroll { padding-bottom: calc(var(--view-bottom-spacing, 0px) + 24px); }
 .mn-toast {
   margin: 0;
   max-width: min(560px, calc(100vw - 32px));

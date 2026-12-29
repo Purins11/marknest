@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/NotebookPanel.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths; the heading says Marknest, and a back button where it covers the book (onBack).
 import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { coarsePointer } from '../../lib/floating';
 import { boxCaptionOf, isImageBox } from '../../lib/boxes';
@@ -63,6 +63,8 @@ export interface NotebookPanelProps {
    * (it is named `p. N · Box` then). None (desktop): the caption only.
    */
   boxImage?: (a: Annotation) => { url: string; width: number } | null;
+  /** Closes the notebook: its "Back to book" button, shown only where the notebook covers the page (notebook.css: a phone). */
+  onBack?: () => void;
   width: number;
 }
 
@@ -122,7 +124,12 @@ export function NotebookPanel(props: NotebookPanelProps) {
   return (
     <aside className="notebook" aria-label="Notebook" style={{ '--panel-width': `${width}px` } as CSSProperties}>
       <header className="notebook-bar">
-        <h2 className="notebook-title">Notebook</h2>
+        {props.onBack && (
+          <button type="button" className="notebook-back" onClick={props.onBack}>
+            <span aria-hidden="true">‹ </span>Back to book
+          </button>
+        )}
+        <h2 className="notebook-title">Marknest</h2>
         <span className="notebook-count">{count === 1 ? '1 entry' : `${count} entries`}</span>
         {linkedFrom > 0 && (
           <span className="notebook-linked">

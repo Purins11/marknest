@@ -545,3 +545,17 @@ describe('MarginView: an EPUB’s pane menu says section (E7 fix round 1)', () =
     expect(titles(view)).not.toContain('Copy link to this page');
   });
 });
+
+describe('MarginView: the notebook is Marknest’s, with a way back to the book where it covers the page', () => {
+  it('its heading says Marknest; Back to book closes it', async () => {
+    await open();
+    await screen.findByRole('heading', { name: 'Walden' });
+    const toggle = screen.getByRole('button', { name: 'Notebook' });
+    if (toggle.getAttribute('aria-pressed') !== 'true') fireEvent.click(toggle);
+    const notebook = await screen.findByRole('complementary', { name: 'Notebook' });
+    expect(within(notebook).getByRole('heading', { name: 'Marknest' })).toBeTruthy();
+    fireEvent.click(within(notebook).getByRole('button', { name: 'Back to book' }));
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Notebook' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Notebook' }).getAttribute('aria-pressed')).toBe('false');
+  });
+});
