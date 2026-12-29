@@ -2,7 +2,7 @@
 // at commit 51f9634: obsidian/src/boxImages/render.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, the log names, one box's drawing split out (drawBox), so the reader copies a box from the PDF it has open,
-// and a picture's note width read from its pixels (pictureWidth), the same on every device.
+// and a picture's note width read from its pixels (pictureWidth), the same on every device; elements are made with createEl and createDiv.
 import type { PDFPageProxy } from 'pdfjs-dist';
 import type { PdfBox } from '../model/types';
 import type { PdfDocOptions, PdfjsLib } from '../renderers/pdf/pdfjsProvider';
@@ -66,7 +66,7 @@ export async function drawBox(page: PDFPageProxy, box: PdfBox): Promise<{ blob: 
   if (!(natural.width > 0) || !(natural.height > 0)) return null;
   const { scale, width, height } = cropSize(natural, box);
   const viewport = page.getViewport({ scale });
-  const canvas = document.createElement('canvas');
+  const canvas = createEl('canvas');
   try {
     canvas.width = width;
     canvas.height = height;

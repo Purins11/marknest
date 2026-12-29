@@ -1,5 +1,6 @@
-// Marknest's own. What Obsidian declares on the DOM for popout windows (node_modules/obsidian/obsidian.d.ts), for this
-// project, where `obsidian` is the tests' stand-in and its declarations are not read. test/domPolyfills.ts provides them.
+// Marknest's own. What Obsidian declares on the DOM for popout windows, and its global createEl and the like
+// (node_modules/obsidian/obsidian.d.ts), for this project, where `obsidian` is the tests' stand-in and its declarations
+// are not read. test/domPolyfills.ts provides them.
 export {};
 
 declare global {
@@ -12,4 +13,7 @@ declare global {
   var activeDocument: Document;
   // eslint-disable-next-line no-var -- a global, as Obsidian declares it
   var activeWindow: Window;
+  function createEl<K extends keyof HTMLElementTagNameMap>(tag: K, o?: string | { cls?: string | string[]; text?: string }): HTMLElementTagNameMap[K];
+  function createDiv(o?: string | { cls?: string | string[]; text?: string }): HTMLDivElement;
+  function createSpan(o?: string | { cls?: string | string[]; text?: string }): HTMLSpanElement;
 }

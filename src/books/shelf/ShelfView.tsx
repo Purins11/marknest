@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/shelf/ShelfView.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: Marknest's view type, title, icon and scope class; timers are the window's (window.setTimeout and the like).
+// Changed for Marknest: Marknest's view type, title, icon and scope class; timers are the window's (window.setTimeout and the like); elements are made with createEl and createDiv.
 import { CSS, VIEW } from '../../names';
 import { ItemView, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { StrictMode } from 'react';
@@ -90,7 +90,7 @@ export class ShelfView extends ItemView {
   }
 
   async onOpen(): Promise<void> {
-    const el = document.createElement('div');
+    const el = createDiv();
     el.className = CSS.bookScope;
     el.setAttribute('data-mn-shelf', '');
     this.contentEl.replaceChildren(el);

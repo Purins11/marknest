@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/covers/epubCover.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths; elements are made with createEl and createDiv.
 import { openEpub } from '../renderers/epub/epubPackage';
 import { dims, MAX_COVER_PIXELS, sniff } from '../renderers/epub/imageInfo';
 import { COVER_MAX_HEIGHT, COVER_TYPE } from './thumbnail';
@@ -45,7 +45,7 @@ export async function epubCoverWebp(bytes: ArrayBuffer, opts: { width: number; q
     bitmap = await createImageBitmap(new Blob([data as BlobPart], { type }));
     if (!(bitmap.width > 0) || !(bitmap.height > 0)) return null;
     const scale = Math.min(opts.width / bitmap.width, COVER_MAX_HEIGHT / bitmap.height);
-    canvas = document.createElement('canvas');
+    canvas = createEl('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const ctx = canvas.getContext('2d');

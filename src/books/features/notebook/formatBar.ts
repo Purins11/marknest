@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/formatBar.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: Elements are made with createEl and createDiv.
 import { StateField, type EditorState, type Extension } from '@codemirror/state';
 import { EditorView, showTooltip, type Tooltip } from '@codemirror/view';
 import { insertLink, toggleWrap } from './format';
@@ -28,12 +28,12 @@ function barFor(state: EditorState): Tooltip | null {
     strictSide: false,
     arrow: false,
     create(view) {
-      const dom = document.createElement('div');
+      const dom = createDiv();
       dom.className = 'cm-format-bar';
       dom.setAttribute('role', 'toolbar');
       dom.setAttribute('aria-label', 'Format');
       for (const b of BUTTONS) {
-        const btn = document.createElement('button');
+        const btn = createEl('button');
         btn.type = 'button';
         btn.textContent = b.text;
         btn.title = keyText(b.label);

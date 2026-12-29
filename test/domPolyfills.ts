@@ -1,5 +1,6 @@
 // Marknest's own. What Obsidian adds to the DOM for popout windows (a node's instanceOf, doc and win;
-// activeDocument and activeWindow), as the tests' one jsdom window has it. A test run without a DOM (bundle.test.ts)
+// activeDocument and activeWindow) and the global createEl, createDiv and createSpan, as the tests' one jsdom window
+// has it. A test run without a DOM (bundle.test.ts)
 // gets nothing.
 if (typeof Node !== 'undefined' && !('instanceOf' in Node.prototype)) {
   Object.defineProperties(Node.prototype, {
@@ -24,3 +25,20 @@ if (typeof Node !== 'undefined' && !('instanceOf' in Node.prototype)) {
   });
 }
 if (typeof document !== 'undefined') Object.assign(globalThis, { activeDocument: document, activeWindow: window });
+
+type ElInfo = { cls?: string | string[]; text?: string; attr?: Record<string, string | number | boolean | null> };
+function makeEl<K extends keyof HTMLElementTagNameMap>(tag: K, o?: ElInfo | string): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  const info: ElInfo = typeof o === 'string' ? { cls: o } : (o ?? {});
+  if (info.cls) el.className = Array.isArray(info.cls) ? info.cls.join(' ') : info.cls;
+  if (info.text !== undefined) el.textContent = info.text;
+  for (const [k, v] of Object.entries(info.attr ?? {})) if (v !== null && v !== false) el.setAttribute(k, String(v));
+  return el;
+}
+if (typeof document !== 'undefined' && !('createEl' in globalThis)) {
+  Object.assign(globalThis, {
+    createEl: makeEl,
+    createDiv: (o?: ElInfo | string) => makeEl('div', o),
+    createSpan: (o?: ElInfo | string) => makeEl('span', o),
+  });
+}

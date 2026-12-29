@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/covers/thumbnail.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths; elements are made with createEl and createDiv.
 import type { PdfDocOptions, PdfjsLib } from '../renderers/pdf/pdfjsProvider';
 
 /** How wide the first-page thumbnail is drawn (CSS px of the shelf's cover, about twice over). */
@@ -30,7 +30,7 @@ export async function renderFirstPage(lib: PdfjsLib, options: PdfDocOptions, byt
       if (!(natural.width > 0) || !(natural.height > 0)) return null;
       const scale = Math.min(COVER_WIDTH / natural.width, COVER_MAX_HEIGHT / natural.height);
       const viewport = page.getViewport({ scale });
-      canvas = document.createElement('canvas');
+      canvas = createEl('canvas');
       canvas.width = Math.max(1, Math.round(viewport.width));
       canvas.height = Math.max(1, Math.round(viewport.height));
       const ctx = canvas.getContext('2d');

@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/linkSuggest.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: Timers are the window's (window.setTimeout and the like).
+// Changed for Marknest: Timers are the window's (window.setTimeout and the like); elements are made with createEl and createDiv.
 import { Prec, StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state';
 import { EditorView, keymap, showTooltip, tooltips, type Tooltip, type TooltipView } from '@codemirror/view';
 import { createContext } from 'react';
@@ -182,17 +182,17 @@ export function linkSuggestions(source: () => LinkSuggestSource | null, parent?:
   const render = (dom: HTMLElement, view: EditorView, open: Open | null) => {
     if (!open) return;
     const rows = open.items.map((item, i) => {
-      const row = document.createElement('div');
+      const row = createDiv();
       row.id = optionId(i);
       row.className = 'cm-link-suggest-option';
       row.setAttribute('role', 'option');
       row.setAttribute('aria-selected', String(i === open.selected));
-      const name = document.createElement('span');
+      const name = createSpan();
       name.className = 'cm-link-suggest-label';
       name.textContent = item.label;
       row.appendChild(name);
       if (item.detail) {
-        const detail = document.createElement('span');
+        const detail = createSpan();
         detail.className = 'cm-link-suggest-detail';
         detail.textContent = item.detail;
         row.appendChild(detail);
@@ -217,7 +217,7 @@ export function linkSuggestions(source: () => LinkSuggestSource | null, parent?:
       above: false,
       strictSide: false,
       create(view): TooltipView {
-        const dom = document.createElement('div');
+        const dom = createDiv();
         dom.className = 'cm-link-suggest';
         dom.id = listId;
         dom.setAttribute('role', 'listbox');

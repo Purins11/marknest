@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/backend/confirmModal.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: ConfirmOptions is defined here, and the message may be a list of lines, a paragraph each.
+// Changed for Marknest: ConfirmOptions is defined here, and the message may be a list of lines, a paragraph each; elements are made with createEl and createDiv.
 import { Modal, type App } from 'obsidian';
 
 export interface ConfirmOptions {
@@ -27,17 +27,17 @@ class ConfirmModal extends Modal {
   onOpen(): void {
     this.setTitle(this.opts.title);
     const texts = this.lines.map((line) => {
-      const text = document.createElement('p');
+      const text = createEl('p');
       text.textContent = line;
       return text;
     });
-    const row = document.createElement('div');
+    const row = createDiv();
     row.className = 'modal-button-container';
-    const cancel = document.createElement('button');
+    const cancel = createEl('button');
     cancel.type = 'button';
     cancel.textContent = this.opts.cancelLabel ?? 'Cancel';
     cancel.addEventListener('click', () => this.answer(false));
-    const ok = document.createElement('button');
+    const ok = createEl('button');
     ok.type = 'button';
     ok.textContent = this.opts.okLabel ?? 'OK';
     ok.className = this.opts.kind === 'warning' || this.opts.kind === 'error' ? 'mod-warning' : 'mod-cta';

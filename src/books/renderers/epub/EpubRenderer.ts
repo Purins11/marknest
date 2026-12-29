@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/renderers/epub/EpubRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths; timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+// Changed for Marknest: import paths; timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); elements are made with createEl and createDiv.
 import { asElement } from '../../../lib/dom';
 import { epubLocation, epubPoint, serializeLocation, spotOf } from '../../model/location';
 import { watchTouchSelection } from '../../lib/touchSelection';
@@ -240,16 +240,16 @@ export class EpubRenderer implements RendererAdapter {
     this.bookId = ++instances;
     this.uid = `mb${this.bookId}`;
     this.bookKey = randomKey();
-    this.scroller = document.createElement('div');
+    this.scroller = createDiv();
     this.scroller.className = 'pdf-scroller epub-scroller';
-    this.bookEl = document.createElement('div');
+    this.bookEl = createDiv();
     this.bookEl.className = 'margin-epub';
     this.bookEl.dataset.book = String(this.bookId);
     this.scroller.appendChild(this.bookEl);
-    this.marginEl = document.createElement('div');
+    this.marginEl = createDiv();
     this.marginEl.className = 'pdf-margin';
     this.scroller.appendChild(this.marginEl);
-    this.extentEl = document.createElement('div');
+    this.extentEl = createDiv();
     this.extentEl.className = 'pdf-extent';
     this.extentEl.setAttribute('aria-hidden', 'true');
     this.scroller.appendChild(this.extentEl);
@@ -720,12 +720,12 @@ export class EpubRenderer implements RendererAdapter {
   }
 
   private createSection(section: number, href: string, root: HTMLElement, images: SectionState['images']): SectionState {
-    const el = document.createElement('div');
+    const el = createDiv();
     el.className = 'pdf-page epub-page';
     el.dataset.page = String(section);
-    const hlLayer = document.createElement('div');
+    const hlLayer = createDiv();
     hlLayer.className = 'hl-layer';
-    const searchLayer = document.createElement('div');
+    const searchLayer = createDiv();
     searchLayer.className = 'search-layer';
     el.append(hlLayer, searchLayer, root);
     this.bookEl.appendChild(el);
@@ -1432,7 +1432,7 @@ function randomKey(): string {
 }
 
 function placeRect(className: string, r: DOMRect, pageRect: DOMRect): HTMLDivElement {
-  const d = document.createElement('div');
+  const d = createDiv();
   d.className = className;
   d.style.left = `${r.left - pageRect.left}px`;
   d.style.top = `${r.top - pageRect.top}px`;

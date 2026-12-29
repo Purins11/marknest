@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/renderers/pdf/PdfRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and a box's picture for Copy image (boxPicture); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+// Changed for Marknest: import paths, and a box's picture for Copy image (boxPicture); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); elements are made with createEl and createDiv.
 import { asElement } from '../../../lib/dom';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask, TextLayer } from 'pdfjs-dist';
 import { pdfjs, pdfjsDocOptions } from './pdfjsProvider';
@@ -177,12 +177,12 @@ export class PdfRenderer implements RendererAdapter {
   private zoomEm = new Emitter<ZoomState>();
 
   constructor(host: HTMLElement) {
-    this.scroller = document.createElement('div');
+    this.scroller = createDiv();
     this.scroller.className = 'pdf-scroller';
-    this.marginEl = document.createElement('div');
+    this.marginEl = createDiv();
     this.marginEl.className = 'pdf-margin';
     this.scroller.appendChild(this.marginEl);
-    this.extentEl = document.createElement('div');
+    this.extentEl = createDiv();
     this.extentEl.className = 'pdf-extent';
     this.extentEl.setAttribute('aria-hidden', 'true');
     this.scroller.appendChild(this.extentEl);
@@ -330,7 +330,7 @@ export class PdfRenderer implements RendererAdapter {
     const ps = this.closed ? undefined : this.pages[page - 1];
     if (!ps) return null;
     if (!ps.tbLayer) {
-      const layer = document.createElement('div');
+      const layer = createDiv();
       layer.className = 'tb-layer';
       ps.el.append(layer);
       ps.tbLayer = layer;
@@ -665,22 +665,22 @@ export class PdfRenderer implements RendererAdapter {
   private markUnreadable(ps: PageState): void {
     ps.unreadable = true;
     ps.el.classList.add('is-unreadable');
-    const note = document.createElement('div');
+    const note = createDiv();
     note.className = 'pdf-page-note';
     note.textContent = `Page ${ps.page} couldn’t be read.`;
     ps.el.append(note);
   }
 
   private createPage(page: number, viewport: Viewport): PageState {
-    const el = document.createElement('div');
+    const el = createDiv();
     el.className = 'pdf-page';
     el.dataset.page = String(page);
     this.sizePage(el, viewport);
-    const hlLayer = document.createElement('div');
+    const hlLayer = createDiv();
     hlLayer.className = 'hl-layer';
-    const searchLayer = document.createElement('div');
+    const searchLayer = createDiv();
     searchLayer.className = 'search-layer';
-    const textLayer = document.createElement('div');
+    const textLayer = createDiv();
     textLayer.className = 'textLayer';
     el.append(hlLayer, searchLayer, textLayer);
     // Pages go before the margin layer: screen readers reach the page text first, then the notes
@@ -878,7 +878,7 @@ export class PdfRenderer implements RendererAdapter {
       const page = await doc.getPage(ps.page);
       if (stale()) return;
       const dpr = window.devicePixelRatio || 1;
-      const canvas = document.createElement('canvas');
+      const canvas = createEl('canvas');
       canvas.width = Math.floor(ps.viewport.width * dpr);
       canvas.height = Math.floor(ps.viewport.height * dpr);
       ps.canvas = canvas;
@@ -1075,7 +1075,7 @@ export class PdfRenderer implements RendererAdapter {
   }
 
   private placeRect(className: string, r: DOMRect, pageRect: DOMRect): HTMLDivElement {
-    const d = document.createElement('div');
+    const d = createDiv();
     d.className = className;
     d.style.left = `${r.left - pageRect.left}px`;
     d.style.top = `${r.top - pageRect.top}px`;
@@ -1177,7 +1177,7 @@ export class PdfRenderer implements RendererAdapter {
         bottom: r.bottom - pageRect.top,
       }));
       lineBoxes(rects, runs).forEach((b, i) => {
-        const d = document.createElement('div');
+        const d = createDiv();
         d.className = highlightClass(a.color, state);
         d.style.left = `${b.left}px`;
         d.style.top = `${b.top}px`;
@@ -1196,7 +1196,7 @@ export class PdfRenderer implements RendererAdapter {
     boxes.sort((p, q) => p.box.w * p.box.h - q.box.w * q.box.h);
     for (const { a, box } of boxes) {
       const state = { hover: a.id === this.hoverId, active: a.id === this.activeId, fresh: !!a.fresh };
-      const d = document.createElement('div');
+      const d = createDiv();
       d.className = `${highlightClass(a.color, state)} hl-box`;
       d.style.left = `${box.x * 100}%`;
       d.style.top = `${box.y * 100}%`;
@@ -1421,7 +1421,7 @@ export class PdfRenderer implements RendererAdapter {
     this.scroller.doc.getSelection()?.removeAllRanges();
     const page = ps.el.getBoundingClientRect();
     if (page.width <= 0 || page.height <= 0) return;
-    const el = document.createElement('div');
+    const el = createDiv();
     el.className = kind === 'text' ? 'box-draft is-text' : 'box-draft';
     ps.el.appendChild(el);
     this.boxDraft = {
