@@ -1,8 +1,10 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/lib/quote.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: a PDF highlight's text with its part on the next page (fullQuote).
+// Changed for Marknest: a PDF highlight's text with its part on the next page (fullQuote), and a PDF quote shown
+// with its lines joined into paragraphs, as the book note writes them (displayQuote).
 import { parseLocation } from '../model/location';
+import { quoteParagraphs } from '../notes/paragraphs';
 import type { Location } from '../model/types';
 /** `> quote` (every line quoted), a blank line, then the link: what "Copy quote with link" puts on the clipboard. */
 export function quoteWithLink(quote: string, link: string): string {
@@ -25,10 +27,13 @@ export function plainQuote(q: string): string {
 /**
  * A stored quote as the notebook and the mirror note show it. An EPUB quote carries the book's source
  * indentation (`"end.\n\t\t\tNext para."`): each line's whitespace runs become one space, trimmed, and blank
- * lines are dropped, so block boundaries stay line breaks. Any other quote (`kind` `pdf`, `text`, unknown)
- * is returned as stored. Display only: the stored quote stays raw, since quote re-anchoring reads it.
+ * lines are dropped, so block boundaries stay line breaks. A PDF quote's lines, broken where the page's lines
+ * end, are joined into paragraphs as the book note writes them (Marknest: quoteParagraphs; `fromLineStart` for a
+ * box), one line break between paragraphs. Any other quote (`text`, unknown) is returned as stored. Display
+ * only: the stored quote stays raw, since quote re-anchoring reads it.
  */
-export function displayQuote(quote: string, kind: string | null | undefined): string {
+export function displayQuote(quote: string, kind: string | null | undefined, fromLineStart = false): string {
+  if (kind === 'pdf') return quoteParagraphs(quote, kind, fromLineStart).join('\n');
   if (kind !== 'epub') return quote;
   return quote
     .split(/\r\n?|\n/)

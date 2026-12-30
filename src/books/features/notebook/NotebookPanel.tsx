@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/NotebookPanel.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: a PDF highlight's part on the next page is in its text (fullQuote); import paths; the heading says Marknest, a back button where it covers the book (onBack), and a box's Copy image and Copy text; a Note's formulas are drawn
+// Changed for Marknest: a PDF highlight's part on the next page is in its text (fullQuote), and a PDF quote's lines
+// are joined into paragraphs (displayQuote); import paths; the heading says Marknest, a back button where it covers the book (onBack), and a box's Copy image and Copy text; a Note's formulas are drawn
 // (lib/MathText.tsx).
 import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { coarsePointer } from '../../lib/floating';
@@ -220,10 +221,10 @@ function AnnotationEntry({ entry, current, actions }: { entry: AnnotationEntryDa
   const kind = a.note ? 'note' : 'highlight';
   // An unanchored highlight has no entry location; its stored one still says which format it quotes.
   const asImage = isImageBox(a);
-  const quote = asImage ? boxCaptionOf(a) : displayQuote(fullQuote(a), (location ?? parseLocation(a.location))?.kind);
+  const isBox = !!boxOf(parseLocation(a.location));
+  const quote = asImage ? boxCaptionOf(a) : displayQuote(fullQuote(a), (location ?? parseLocation(a.location))?.kind, isBox);
   const shown = asImage ? <BoxPicture annotation={a} image={actions.boxImage?.(a) ?? null} /> : quote;
   const link = linkForEntry(entry);
-  const isBox = !!boxOf(parseLocation(a.location));
   const items: MenuItem[] = [
     ...(link ? [{ label: 'Copy Link', onSelect: () => actions.onCopyLink(link) }] : []),
     ...(isBox && actions.onCopyBoxImage ? [{ label: 'Copy image', onSelect: () => actions.onCopyBoxImage?.(a) }] : []),
@@ -344,9 +345,9 @@ function ThoughtEntry({
       {anchor && showAnchorQuote && (
         <p
           className={`nb-context nb-color-${anchor.color}`}
-          {...quoteDrag(isImageBox(anchor) ? boxCaptionOf(anchor) : fullQuote(anchor), location && link ? { label: location.label, link } : null)}
+          {...quoteDrag(isImageBox(anchor) ? boxCaptionOf(anchor) : anchorQuote(anchor), location && link ? { label: location.label, link } : null)}
         >
-          {isImageBox(anchor) ? <BoxPicture annotation={anchor} image={actions.boxImage?.(anchor) ?? null} /> : fullQuote(anchor)}
+          {isImageBox(anchor) ? <BoxPicture annotation={anchor} image={actions.boxImage?.(anchor) ?? null} /> : anchorQuote(anchor)}
         </p>
       )}
       {owner.editable ? (
@@ -396,4 +397,10 @@ function BoxPicture({ annotation, image }: { annotation: Annotation; image: { ur
       onError={() => setBroken(image.url)}
     />
   );
+}
+
+/** Marknest: a thought's highlight as its context line shows it, a PDF quote's lines joined (displayQuote). */
+function anchorQuote(anchor: Annotation): string {
+  const loc = parseLocation(anchor.location);
+  return displayQuote(fullQuote(anchor), loc?.kind, !!boxOf(loc));
 }

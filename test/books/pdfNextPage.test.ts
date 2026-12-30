@@ -1,9 +1,10 @@
-// Marknest's own: a PDF highlight that runs on to the next page (PdfLocationValue.next).
+// Marknest's own: a PDF highlight that runs on to the next page (PdfLocationValue.next), and a PDF quote's lines
+// joined into paragraphs where the notebook shows it (displayQuote).
 import { describe, expect, it, vi } from 'vitest';
 import { parseLocation, pdfLocation, serializeLocation } from '../../src/books/model/location';
 import type { Annotation, Book, Location, PdfNextPart } from '../../src/books/model/types';
 import { applyHighlight, planHighlight } from '../../src/books/features/reader/highlightRules';
-import { fullQuote } from '../../src/books/lib/quote';
+import { displayQuote, fullQuote } from '../../src/books/lib/quote';
 import { listedQuote } from '../../src/books/lib/boxes';
 import { generateNote } from '../../src/books/notes/generate';
 
@@ -144,5 +145,25 @@ describe('the book note', () => {
     });
     expect(md).toContain('[p. 2–3](');
     expect(md).toContain('> One way is to simulate large systems of equations and to see which concepts come out.\n');
+  });
+});
+
+describe('displayQuote of a PDF quote', () => {
+  it('joins the lines a page broke into one paragraph, as the book note does', () => {
+    expect(displayQuote('to unify our\nunderstanding of how cells\nwork together.', 'pdf')).toBe('to unify our understanding of how cells work together.');
+  });
+
+  it('keeps a paragraph’s end, and a hyphen at a line’s end joins without a space', () => {
+    const q = 'a line that fills the whole column here\nand its end.\nNext paragraph that runs on and on, well-\nknown.';
+    expect(displayQuote(q, 'pdf')).toBe('a line that fills the whole column here and its end.\nNext paragraph that runs on and on, well-known.');
+  });
+
+  it('joins Japanese lines without a space', () => {
+    expect(displayQuote('生物学の理論は\n難しい。', 'pdf')).toBe('生物学の理論は難しい。');
+  });
+
+  it('leaves a note’s own text and an EPUB quote as before', () => {
+    expect(displayQuote('one\ntwo', 'text')).toBe('one\ntwo');
+    expect(displayQuote('end.\n\t\tNext  para.', 'epub')).toBe('end.\nNext para.');
   });
 });
