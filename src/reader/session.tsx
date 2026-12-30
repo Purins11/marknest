@@ -662,6 +662,7 @@ export class ReadingSession {
     if (asElement(e.target)?.closest('a, button, input, .internal-embed')) return;
     const id = this.hitAt(e.clientX, e.clientY);
     if (!id) {
+      if (this.openOnFormula(asElement(e.target))) return;
       if (this.state.popover?.kind === 'existing') this.closePopover(false);
       return;
     }
@@ -669,6 +670,21 @@ export class ReadingSession {
     if (!rect) return;
     this.setUi({ ...this.state, popover: { kind: 'existing', id, rect } });
     this.schedule();
+  }
+
+  /**
+   * A tap or click on a formula on a line of its own (`$$…$$`) selects it: the menu opens over it, as over
+   * a selection (a formula can't be selected by dragging the way words are).
+   */
+  private openOnFormula(target: Element | null): boolean {
+    const f = target?.closest('.math-block');
+    const sizer = this.sizer();
+    if (!f || !sizer || !this.path || !sizer.contains(f)) return false;
+    const range = f.ownerDocument.createRange();
+    range.selectNodeContents(f.querySelector('mjx-math') ?? f);
+    if (rangeSpots(range, this.blocks(sizer)).length === 0) return false;
+    this.setUi({ ...this.state, popover: { kind: 'new', rect: selectionRect(range), range } });
+    return true;
   }
 
   private repositionSoon(): void {

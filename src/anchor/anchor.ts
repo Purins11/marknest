@@ -28,6 +28,15 @@ export function partAt(b: BlockText, start: number, end: number, math?: readonly
   return part;
 }
 
+/** The text before and after a block (the nearest ones with words): a block without words' context. */
+function around(blocks: readonly BlockText[], block: number): { before: string; after: string } {
+  let before = '';
+  let after = '';
+  for (let i = block - 1; i >= 0 && !before; i--) before = blocks[i].text.slice(-CONTEXT);
+  for (let i = block + 1; i < blocks.length && !after; i++) after = blocks[i].text.slice(0, CONTEXT);
+  return { before, after };
+}
+
 function commonSuffix(a: string, b: string): number {
   let n = 0;
   while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n++;
@@ -46,6 +55,8 @@ function commonPrefix(a: string, b: string): number {
  */
 export function partIn(blocks: readonly BlockText[], s: Spot): Part {
   const part = partAt(blocks[s.block], s.start, s.end, s.math);
+  // A formula on a line of its own has no words around it: the paragraphs before and after it are its context.
+  if (part.quote === '' && blocks[s.block].text === '') Object.assign(part, around(blocks, s.block));
   const same = places(part, blocks).filter((p) => p.exact);
   if (same.length > 1) {
     const n = same.findIndex((p) => p.block === s.block && p.start === s.start);
@@ -90,8 +101,8 @@ function places(part: Part, blocks: readonly BlockText[]): (Found & { score: num
   const want = part.before.length + part.after.length;
   const kept = part.math ?? [];
   const push = (b: BlockText, block: number, i: number, end: number, math: number[]) => {
-    const score =
-      commonSuffix(part.before, b.text.slice(Math.max(0, i - CONTEXT), i)) + commonPrefix(part.after, b.text.slice(end, end + CONTEXT));
+    const ctx = part.quote === '' && b.text === '' ? around(blocks, block) : { before: b.text.slice(Math.max(0, i - CONTEXT), i), after: b.text.slice(end, end + CONTEXT) };
+    const score = commonSuffix(part.before, ctx.before) + commonPrefix(part.after, ctx.after);
     const f: Found & { score: number } = { block, start: i, end, exact: score === want, score };
     if (math.length) f.math = math;
     out.push(f);

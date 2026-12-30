@@ -182,3 +182,52 @@ describe('painting through a formula', () => {
     }
   });
 });
+
+describe('a formula on a line of its own ($$…$$)', () => {
+  const block = (tex: string) =>
+    `<div class="math math-block is-loaded"><mjx-container class="MathJax" jax="CHTML" display="true"><mjx-math data-latex="${tex}"><mjx-c>x</mjx-c></mjx-math></mjx-container></div>`;
+  const page = (...items: string[]) => {
+    const el = document.createElement('div');
+    el.className = 'markdown-preview-sizer markdown-preview-section';
+    el.innerHTML = `<div class="mod-header"></div>${items.map((x) => (x.startsWith('<') ? `<div class="el-div">${x}</div>` : `<div class="el-p"><p>${x}</p></div>`)).join('')}<div class="mod-footer"></div>`;
+    document.body.replaceChildren(el);
+    return el;
+  };
+
+  it('is a block without words; its part is the formula, its context the paragraphs before and after it', () => {
+    const s = page('First we have', block('\\int f'), 'and so on.');
+    const blocks = noteBlocks(s);
+    expect(blocks[1]).toMatchObject({ text: '', maths: [{ at: 0, tex: '\\int f', display: true }] });
+    const part = partIn(blocks, { block: 1, start: 0, end: 0, math: [0] });
+    expect(part).toEqual({ quote: '', before: 'First we have', after: 'and so on.', math: [{ at: 0, tex: '\\int f', display: true }] });
+    expect(partText(part)).toBe('$$\\int f$$');
+    expect(findPart(part, blocks)).toEqual({ block: 1, start: 0, end: 0, exact: true, math: [0] });
+  });
+
+  it('the same formula twice: told apart by the paragraphs around each', () => {
+    const s = page('Before the first:', block('E = mc^2'), 'Between them.', block('E = mc^2'), 'After the second.');
+    const blocks = noteBlocks(s);
+    const second = partIn(blocks, { block: 3, start: 0, end: 0, math: [0] });
+    expect(second).toMatchObject({ before: 'Between them.', after: 'After the second.' });
+    expect(second.n).toBeUndefined();
+    expect(findPart(second, blocks)).toMatchObject({ block: 3 });
+    expect(findPart(partIn(blocks, { block: 1, start: 0, end: 0, math: [0] }), blocks)).toMatchObject({ block: 1 });
+  });
+
+  it('the same formula twice with the same paragraphs around: which one, by its order', () => {
+    const s = page('So:', block('k'), 'So:', block('k'), 'So:');
+    const blocks = noteBlocks(s);
+    const second = partIn(blocks, { block: 3, start: 0, end: 0, math: [0] });
+    expect(second.n).toBe(1);
+    expect(findPart(second, blocks)).toMatchObject({ block: 3 });
+  });
+
+  it('painted as wide as the formula (its container is the width of the page), as high as it is', () => {
+    const s = page('Before.', block('\\sum'), 'After.');
+    const blocks = noteBlocks(s);
+    s.querySelector('mjx-container')!.getBoundingClientRect = () => new DOMRect(0, 100, 700, 50);
+    s.querySelector('mjx-math')!.getBoundingClientRect = () => new DOMRect(300, 105, 100, 40);
+    const rects = spotRects(blocks[1], { block: 1, start: 0, end: 0, math: [0] });
+    expect(rects.map((r) => [r.left, r.top, r.width, r.height])).toEqual([[300, 105, 100, 40]]);
+  });
+});

@@ -266,7 +266,8 @@ export function spotRects(b: BlockText, s: Spot): DOMRect[] {
   for (const i of s.math) {
     const f = b.maths[i];
     if (!f) continue;
-    const box = (f.el.querySelector('mjx-container') ?? f.el).getBoundingClientRect();
+    // A `$$…$$` one's container is the width of the page: its drawing is the formula.
+    const box = (f.el.querySelector(f.display ? 'mjx-math' : 'mjx-container') ?? f.el).getBoundingClientRect();
     if (!(box.width > 0.5 && box.height > 0.5)) continue;
     const line = lineAt(b, f.rawAt, box);
     rects.push(line ? new DOMRect(box.left, line.top, box.width, line.height) : new DOMRect(box.left, box.top, box.width, box.height));

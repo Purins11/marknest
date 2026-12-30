@@ -275,6 +275,42 @@ describe('ReadingSession in a reading view', () => {
     });
   });
 
+  it('a tap on a formula on a line of its own selects it: colour, Note and Thought work on it', async () => {
+    const display = `<div class="el-p"><p>We walked along the bank.</p></div>
+      <div class="el-div"><div class="math math-block is-loaded"><mjx-container class="MathJax" jax="CHTML" display="true"><mjx-math data-latex="E = mc^2"><mjx-c>E</mjx-c></mjx-math></mjx-container></div></div>
+      <div class="el-p"><p>The heron did not move.</p></div>`;
+    const t = await setup(false, display);
+    // jsdom lays nothing out: the formula's drawing gets a box.
+    t.leaf.querySelector('mjx-math')!.getBoundingClientRect = () => new DOMRect(10, 20, 60, 30);
+    document.getSelection()!.removeAllRanges();
+    await act(async () => {
+      fireEvent.click(t.leaf.querySelector('mjx-c')!, { clientX: 300, clientY: 300 });
+    });
+    expect(screen.getByRole('dialog', { name: 'Highlight actions' })).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Highlight purple (5)' }));
+    });
+    await t.settle();
+    const [h] = t.saved().map(asHighlight);
+    expect(h).toMatchObject({
+      color: 'purple',
+      parts: [{ quote: '', before: 'We walked along the bank.', after: 'The heron did not move.', math: [{ at: 0, tex: 'E = mc^2', display: true }] }],
+    });
+    expect(t.leaf.querySelectorAll('.mn-layer .mn-hl.mn-hl-purple').length).toBeGreaterThan(0);
+    // A thought on it hangs off the highlight; with no words, it keeps no place of words (an older Marknest
+    // would not read one).
+    await act(async () => {
+      fireEvent.click(t.leaf.querySelector('mjx-c')!, { clientX: 30, clientY: 25 });
+    });
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 't', code: 'KeyT' });
+    });
+    await t.settle();
+    const thought = t.saved().map(asThought).find(Boolean)!;
+    expect(thought).toMatchObject({ on: h!.id });
+    expect('at' in thought).toBe(false);
+  });
+
   it('Copy copies the selected text', async () => {
     const t = await setup();
     const writeText = vi.fn(async () => {});
