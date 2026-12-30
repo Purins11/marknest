@@ -6,6 +6,8 @@ read PDF and EPUB books with highlights and thoughts of their own.
 > The books are newer and still a beta: they are off until you turn them on. Keep a backup of your notes and
 > book data, as with any plugin that writes to them.
 
+![A note with yellow, blue and green highlights, and the notebook beside it listing them with their notes and thoughts](images/notes.png)
+
 ## What it does
 
 - **Highlights in five colours.** Select text in reading view and a menu offers yellow, green, blue, pink
@@ -26,6 +28,8 @@ Commands: *Open notebook*, *New thought*, and *Repair git conflicts in highlight
 Turn them on in Settings → Marknest → *Books (beta)*. Off, nothing of the books runs, and Marknest opens no
 PDF or EPUB.
 
+![A PDF page with a box drawn around a formula, and a thought on the box in the margin](images/pdf.png)
+
 - **A reader for PDF and EPUB**, with the same five colours, notes and thoughts, the notebook beside the
   page, contents, find, zoom and focus mode. On a PDF page you can also draw a box or put a text box.
   Open a PDF with *Open in Marknest* in its file menu, or turn on *Open PDFs in Marknest*. An EPUB opens in
@@ -38,6 +42,8 @@ PDF or EPUB.
   with `cssclasses: [marknest]`, so its colours come from the plugin. A box on a PDF page goes into the note
   as a picture. A note you edited is copied aside before it is written again.
 - **Translate** in books too, with the same key.
+
+![The shelf: five books with their covers, how far each is read, and recent thoughts](images/shelf.png)
 
 The books' data goes into an ordinary vault folder (*Book data folder*, `Marknest data` at first): a file
 a book, the chosen covers and the Inbox marks. Obsidian Sync or git carry it to your other devices like any
