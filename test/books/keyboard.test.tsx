@@ -176,6 +176,15 @@ describe('reader keys through the view scope (Obsidian’s Keymap)', () => {
     }
   });
 
+  it('a key event aimed at the window (no node) is outside the root: no error, and ⌘P stays Obsidian’s', async () => {
+    const { view } = await openView();
+    const handler = (view.scope as unknown as Scope).handlers[0];
+    const evt = new KeyboardEvent('keydown', { key: 'p', metaKey: true });
+    Object.defineProperty(evt, 'target', { value: window });
+    expect(() => handler.func(evt, { modifiers: 'Meta', key: 'p' })).not.toThrow();
+    expect(handler.func(evt, { modifiers: 'Meta', key: 'p' })).toBeUndefined();
+  });
+
   it('target inside the root: the scope returns true and the root listener toggles exactly once', async () => {
     const { root } = await openView();
     const km = installKeymap();

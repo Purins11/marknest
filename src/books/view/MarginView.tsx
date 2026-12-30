@@ -5,8 +5,9 @@
 // the pane menu offers "Open book note" only when the host has book notes, and the host makes a note there is none of yet;
 // a box's picture copied as it is drawn (copyBoxOnDraw);
 // an error while the reader draws shows what happened and Try again (ReaderErrorBoundary), not an empty pane; and the
-// view's own class (CSS.readerView), by which styles.css keeps a phone's on-screen keyboard from taking the reader's height; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); elements are made with createEl and createDiv.
-import { asElement } from '../../lib/dom';
+// view's own class (CSS.readerView), by which styles.css keeps a phone's on-screen keyboard from taking the reader's height; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); elements are made with createEl and createDiv; a key event aimed at
+// the window, not a node, is outside the root.
+import { asElement, asNode } from '../../lib/dom';
 import { CSS, VIEW } from '../../names';
 import { FileView, Menu, Notice, Scope, type HoverParent, type HoverPopover, type TFile, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { Component, Fragment, StrictMode, useLayoutEffect, useSyncExternalStore, type ErrorInfo, type ReactNode } from 'react';
@@ -290,7 +291,7 @@ export class MarginView extends FileView implements HoverParent {
   private onScopeKey(evt: KeyboardEvent): boolean | undefined {
     const run = this.commands.current;
     if (!run) return undefined;
-    const inRoot = !!this.rootEl && this.rootEl.contains(evt.target as Node | null);
+    const inRoot = !!this.rootEl && this.rootEl.contains(asNode(evt.target));
     // A bare Esc with focus outside the root (body, explorer) leaves focus mode: the root's own listener
     // never hears it there. Claimed (false) only when it does leave; otherwise it stays Obsidian's.
     if (evt.key === 'Escape') {
