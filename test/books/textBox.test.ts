@@ -1,14 +1,14 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/test/textBox.test.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and `as never` where a test gives what the types rule out (Marknest type-checks its tests).
+// Changed for Marknest: import paths, and `as never` where a test gives what the types rule out (Marknest type-checks its tests); a clicked box fits in the shown part of the page.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryAdapter } from 'obsidian';
 import { thoughtWord } from '../../src/books/lib/labels';
 import { pdfLocation, serializeLocation } from '../../src/books/model/location';
 import { isTextBox, MIN_TEXT_BOX, movedBox, patchedTextBox, resizedBox, sameBox, textBoxOf, textBoxStyle, textParts } from '../../src/books/lib/textBoxes';
 import type { Thought } from '../../src/books/model/types';
-import { TEXT_BOX_LINE_PX, TEXT_BOX_WIDTH, textBoxFrom } from '../../src/books/renderers/pdf/boxText';
+import { TEXT_BOX_EDGE_PX, TEXT_BOX_LINE_PX, TEXT_BOX_MIN_PX, TEXT_BOX_WIDTH, textBoxFrom } from '../../src/books/renderers/pdf/boxText';
 import { VaultBackend } from '../../src/books/backend/vaultBackend';
 import { BookStore } from '../../src/books/store/bookStore';
 import { mergeBooks } from '../../src/books/store/mergeBook';
@@ -41,14 +41,43 @@ describe('where a press in Text mode places a text box', () => {
     expect(flat.h).toBeCloseTo(TEXT_BOX_LINE_PX / page.height, 4);
   });
 
-  it('stays inside the page: a click at the right edge or the bottom moves the box in', () => {
+  it('stays inside the page: a click near the right edge narrows the box, then moves it in', () => {
+    const edge = 1 - TEXT_BOX_EDGE_PX / page.width;
+    const near = textBoxFrom(none(0.7, 0.5), { fx: 0.7, fy: 0.5 }, page, TEXT_BOX_LINE_PX);
+    expect(near.x).toBe(0.7);
+    expect(near.x + near.w).toBeCloseTo(edge, 3);
     const right = textBoxFrom(none(0.95, 0.5), { fx: 0.95, fy: 0.5 }, page, TEXT_BOX_LINE_PX);
-    expect(right.x + right.w).toBeLessThanOrEqual(1);
-    expect(right.w).toBe(TEXT_BOX_WIDTH);
+    expect(right.w).toBeCloseTo(TEXT_BOX_MIN_PX / page.width, 3);
+    expect(right.x + right.w).toBeCloseTo(edge, 3);
     const bottom = textBoxFrom(none(0.3, 1), { fx: 0.3, fy: 1 }, page, TEXT_BOX_LINE_PX);
     expect(bottom.y + bottom.h).toBeLessThanOrEqual(1);
     const top = textBoxFrom(none(0.3, 0), { fx: 0.3, fy: 0 }, page, TEXT_BOX_LINE_PX);
     expect(top.y).toBe(0);
+  });
+
+  it('a zoomed page: the box ends before the right edge of what is shown, and is never too narrow', () => {
+    const big = { width: 3000, height: 4000 };
+    const view = { left: 0.3, right: 0.5 };
+    const edge = 0.5 - TEXT_BOX_EDGE_PX / big.width;
+    const b = textBoxFrom(none(0.35, 0.5), { fx: 0.35, fy: 0.5 }, big, TEXT_BOX_LINE_PX * 5, view);
+    expect(b.x).toBe(0.35);
+    expect(b.x + b.w).toBeCloseTo(edge, 3);
+    // At the shown edge: TEXT_BOX_MIN_PX wide, moved left just enough.
+    const atEdge = textBoxFrom(none(0.499, 0.5), { fx: 0.499, fy: 0.5 }, big, TEXT_BOX_LINE_PX * 5, view);
+    expect(atEdge.w * big.width).toBeCloseTo(TEXT_BOX_MIN_PX, 0);
+    expect(atEdge.x + atEdge.w).toBeCloseTo(edge, 3);
+    // Room enough: TEXT_BOX_WIDTH as without a view.
+    const wideView = textBoxFrom(none(0.1, 0.5), { fx: 0.1, fy: 0.5 }, big, TEXT_BOX_LINE_PX * 5, { left: 0, right: 0.9 });
+    expect(wideView.w).toBe(TEXT_BOX_WIDTH);
+    // A drag keeps what it drew, past the shown part too.
+    expect(textBoxFrom({ x: 0.4, y: 0.2, w: 0.4, h: 0.1 }, { fx: 0.4, fy: 0.2 }, big, TEXT_BOX_LINE_PX * 5, view)).toEqual({ x: 0.4, y: 0.2, w: 0.4, h: 0.1 });
+  });
+
+  it('a narrow page (a phone): the box keeps TEXT_BOX_WIDTH and moves in, as it never could be wider', () => {
+    const phone = { width: 340, height: 440 };
+    const b = textBoxFrom(none(0.9, 0.5), { fx: 0.9, fy: 0.5 }, phone, TEXT_BOX_LINE_PX);
+    expect(b.w).toBe(TEXT_BOX_WIDTH);
+    expect(b.x + b.w).toBeCloseTo(1 - TEXT_BOX_EDGE_PX / phone.width, 3);
   });
 
   it('a line follows the zoom: at 200 % the same click is the same height on the page', () => {

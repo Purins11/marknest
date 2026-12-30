@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/renderers/pdf/PdfRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and a box's picture for Copy image (boxPicture); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); elements are made with createEl and createDiv.
+// Changed for Marknest: import paths, and a box's picture for Copy image (boxPicture); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); elements are made with createEl and createDiv; a clicked text box fits in what the scroller shows of the page.
 import { asElement } from '../../../lib/dom';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask, TextLayer } from 'pdfjs-dist';
 import { pdfjs, pdfjsDocOptions } from './pdfjsProvider';
@@ -1472,7 +1472,11 @@ export class PdfRenderer implements RendererAdapter {
     const page = d.ps.el.getBoundingClientRect();
     if (d.kind === 'text') {
       // A click places a text box too (fork): there is nothing on the page to lose.
-      this.textEm.emit(this.textPlacement(d.ps, textBoxFrom(box, d, page, TEXT_BOX_LINE_PX * this.scale), page));
+      // A clicked box fits in what the scroller shows of the page, so a zoomed page keeps it in reach.
+      const shown = this.scroller.getBoundingClientRect();
+      const inner = shown.left + this.scroller.clientLeft;
+      const view = { left: (inner - page.left) / page.width, right: (inner + this.scroller.clientWidth - page.left) / page.width };
+      this.textEm.emit(this.textPlacement(d.ps, textBoxFrom(box, d, page, TEXT_BOX_LINE_PX * this.scale, view), page));
       return;
     }
     // A click or a slip of the pointer saves nothing, and box mode stays on for the real drag.

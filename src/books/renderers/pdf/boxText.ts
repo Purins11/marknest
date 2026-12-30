@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/renderers/pdf/boxText.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths, and a clicked text box fits in the part of the page that is shown (textBoxFrom's view).
 // The text a boxed area holds (a highlight drawn as a rectangle on a pdf page). Pure: the renderer measures
 // the characters, this decides which belong to the box.
 //
@@ -133,24 +133,43 @@ export const TEXT_BOX_WIDTH = 0.3;
  */
 export const TEXT_BOX_LINE_PX = 23;
 
+/** A clicked text box keeps this far (px on screen) from the right edge of what is shown. */
+export const TEXT_BOX_EDGE_PX = 8;
+
+/** A clicked text box is never narrower than this (px on screen) for want of room, unless TEXT_BOX_WIDTH is. */
+export const TEXT_BOX_MIN_PX = 120;
+
 /**
  * The box a text box gets from a press in Text mode (fork), on a page `page` px big where a line is
  * `linePx` high. A drag keeps what it drew, one line high at least (a flat drag keeps its width); a click,
  * or a slip of the pointer, gets TEXT_BOX_WIDTH of the page with its first line on the click. Kept inside
  * the page and rounded like a drawn box.
+ *
+ * `view` is the part of the page's width that is shown (page fractions; the whole page without it). A
+ * clicked box ends TEXT_BOX_EDGE_PX before its right edge, so a page zoomed past the window still shows
+ * the whole box and its corner: narrower then, but TEXT_BOX_MIN_PX at least, moved left as far as that
+ * needs and no further than the shown part's left edge.
  */
 export function textBoxFrom(
   drawn: PdfBox,
   start: { fx: number; fy: number },
   page: { width: number; height: number },
   linePx: number,
+  view: { left: number; right: number } = { left: 0, right: 1 },
 ): PdfBox {
   const line = Math.min(1, linePx / page.height);
   const wide = drawn.w * page.width >= MIN_BOX_PX;
   const tall = drawn.h * page.height >= MIN_BOX_PX;
-  const w = wide ? Math.min(1, drawn.w) : TEXT_BOX_WIDTH;
+  let w = wide ? Math.min(1, drawn.w) : TEXT_BOX_WIDTH;
   const h = Math.min(1, Math.max(tall ? drawn.h : 0, line));
-  const x = wide ? drawn.x : clamp01(start.fx);
+  let x = wide ? drawn.x : clamp01(start.fx);
+  if (!wide) {
+    const left = clamp01(view.left);
+    const right = Math.max(left, Math.min(1, view.right) - TEXT_BOX_EDGE_PX / page.width);
+    const least = Math.min(TEXT_BOX_WIDTH, TEXT_BOX_MIN_PX / page.width, right - left);
+    w = Math.min(TEXT_BOX_WIDTH, Math.max(least, right - x));
+    if (x + w > right) x = Math.max(left, right - w);
+  }
   const y = tall ? drawn.y : clamp01(start.fy) - line / 2;
   // Rounded size first, so a box pushed against the page's edge ends on it, not a hair past it.
   const rw = round4(w);
