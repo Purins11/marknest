@@ -330,6 +330,20 @@
 .is-mobile .mn-app .focus-pill-area { bottom: calc(var(--view-bottom-spacing, 0px) + 10px); }
 .is-mobile .mn-app .notebook-scroll { padding-bottom: calc(var(--view-bottom-spacing, 0px) + 24px); }
 /*
+ * The notes' notebook on a phone or tablet: its view has no padding of its own (.mn-notebook-view below), so its
+ * list keeps the room Obsidian keeps under a view for its navigation bar, and its last entry scrolls up above the
+ * bar. 24px at least, as before, also with the on-screen keyboard up (Obsidian takes the keyboard off that room).
+ */
+.is-mobile .mn-nb-scroll { padding-bottom: max(24px, calc(var(--view-bottom-spacing, 0px) + 24px)); }
+/*
+ * In the sidebar drawer on Android with its bottom bar, Obsidian pads a view's content by that bar instead
+ * (safe area + 72px + 16px, app.css): the list keeps the same. The keyboard covers the bar, so the room is the
+ * keyboard's height less (24px at least, as before).
+ */
+body.is-sidebar-web-view.has-native-chrome.is-phone.is-android .workspace-drawer.has-native-bottom-bar .mn-nb-scroll {
+  padding-bottom: max(24px, calc(var(--safe-area-inset-bottom, 0px) + 88px - var(--keyboard-height, 0px)));
+}
+/*
  * The book reader on a phone, the on-screen keyboard up (writing in a text box): Obsidian shrinks the app to above
  * the keyboard and also pads the bottom of a view by the keyboard's height (on Android its bottom inset takes the
  * keyboard in). The reader fills its view and scrolls inside it, so the two together left it no height: an empty,
