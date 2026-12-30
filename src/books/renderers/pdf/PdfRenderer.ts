@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/renderers/pdf/PdfRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and a box's picture for Copy image (boxPicture); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); elements are made with createEl and createDiv; a clicked text box fits in what the scroller shows of the page.
+// Changed for Marknest: import paths, and a box's picture for Copy image (boxPicture); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); elements are made with createEl and createDiv; a clicked text box fits in what the scroller shows of the page; a selection keeps out of a page's running head and
+// foot (pageMargins.ts).
 import { asElement } from '../../../lib/dom';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask, TextLayer } from 'pdfjs-dist';
 import { pdfjs, pdfjsDocOptions } from './pdfjsProvider';
@@ -52,6 +53,7 @@ import { lineAtOffset, measureLines, measureRuns, nearestLine, type LineBox } fr
 import { normalizeOutline } from './pdfOutline';
 import { searchPages, wrapOrder } from './search';
 import { indexText, joinTextItems, offsetsToRange, rangeToPageOffsets } from './textOffsets';
+import { marginLines, NEAR_PAGES, runningLines, withoutRunning, type MarginLine, type PlacedItem } from './pageMargins';
 import { clampZoom, percentOf, scaleFor } from './zoom';
 
 type Viewport = ReturnType<PDFPageProxy['getViewport']>;
@@ -116,6 +118,9 @@ export class PdfRenderer implements RendererAdapter {
   private observer: IntersectionObserver | null = null;
   private annotations: PaintableAnnotation[] = [];
   private textCache = new Map<number, string>();
+  /** Marknest: each page's lines near its top and bottom edges (pageMargins.ts), once read; and the reads under way. */
+  private marginCache = new Map<number, MarginLine[]>();
+  private marginFetches = new Map<number, Promise<void>>();
   private textFetches = new Map<number, Promise<string | typeof CLOSED>>();
   /** Pages the observer currently reports as intersecting (viewport + rootMargin). */
   private intersecting = new Set<number>();
@@ -924,6 +929,7 @@ export class PdfRenderer implements RendererAdapter {
     ps.ready = true;
     try {
       this.textCache.set(ps.page, indexText(ps.textLayer).text);
+      this.readMarginsNear(ps.page);
       this.paintPage(ps);
       this.paintSearch(ps);
       this.checkAnchors(ps);
@@ -1023,7 +1029,27 @@ export class PdfRenderer implements RendererAdapter {
     if (content === CLOSED || this.closed) return CLOSED;
     const text = joinTextItems(content.items);
     this.textCache.set(n, text);
+    if (!this.marginCache.has(n)) this.marginCache.set(n, marginsOf(page, content.items));
     return text;
+  }
+
+  /** Marknest: reads the margin lines of the pages within NEAR_PAGES of `page` (and its own) that aren't read yet. */
+  private readMarginsNear(page: number): void {
+    const doc = this.doc;
+    if (!doc) return;
+    for (let n = Math.max(1, page - NEAR_PAGES); n <= Math.min(doc.numPages, page + NEAR_PAGES); n++) {
+      if (this.marginCache.has(n) || this.marginFetches.has(n)) continue;
+      const req = (async () => {
+        const p = await this.guard(doc.getPage(n));
+        if (p === CLOSED || this.closed) return;
+        const content = await this.guard(p.getTextContent());
+        if (content === CLOSED || this.closed) return;
+        this.marginCache.set(n, marginsOf(p, content.items));
+      })();
+      this.marginFetches.set(n, req);
+      // A read that fails is let go: the page is read again next time it is near.
+      req.catch(() => {}).finally(() => this.marginFetches.delete(n));
+    }
   }
 
   private rectsFor(ps: PageState, v: PdfLocationValue): DOMRect[] {
@@ -1393,9 +1419,15 @@ export class PdfRenderer implements RendererAdapter {
       this.pages.filter((p) => p.ready).map((p) => ({ page: p.page, el: p.textLayer })),
     );
     if (!res) return null;
+    // Marknest: without the page's running head and foot at the selection's ends (a sentence carried over to the
+    // next page stops before the page's foot).
+    const text = this.textCache.get(res.page);
+    const running = text !== undefined ? runningLines(res.page, this.marginCache) : [];
+    if (!running.length) this.readMarginsNear(res.page);
+    const body = text !== undefined ? withoutRunning(res, text, running) : res;
     return {
-      location: pdfLocation({ page: res.page, start: res.start, end: res.end }),
-      quote: res.quote,
+      location: pdfLocation({ page: res.page, start: body.start, end: body.end }),
+      quote: text !== undefined && body !== res ? text.slice(body.start, body.end) : res.quote,
       rect: range.getBoundingClientRect(),
     };
   }
@@ -1597,4 +1629,17 @@ export class PdfRenderer implements RendererAdapter {
     const hit = this.highlightAt(e.target, e.clientX, e.clientY);
     if (hit) this.clickEm.emit(hit);
   }
+}
+
+/** Marknest: a page's lines near its top and bottom edges, from its text items placed on the page (pageMargins.ts). */
+function marginsOf(page: PDFPageProxy, items: ReadonlyArray<{ str: string; hasEOL?: boolean; transform?: number[] } | { type: string }>): MarginLine[] {
+  const viewport = page.getViewport({ scale: 1 });
+  const placed: PlacedItem[] = [];
+  for (const it of items) {
+    if (!('str' in it) || typeof it.str !== 'string') continue;
+    const t = it.transform;
+    const y = t && viewport.height > 0 ? viewport.convertToViewportPoint(t[4], t[5])[1] / viewport.height : null;
+    placed.push({ str: it.str, hasEOL: it.hasEOL, y: y !== null && Number.isFinite(y) ? y : null });
+  }
+  return marginLines(placed);
 }
