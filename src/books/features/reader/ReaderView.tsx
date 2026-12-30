@@ -2,8 +2,10 @@
 // at commit 51f9634: src/features/reader/ReaderView.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, the container name in a comment, the notebook's back button (onBack), a PDF box's Copy image and Copy text (copied right after boxing, with copyBoxOnDraw),
-// no page menu on a touch long-press (the selection and its handles come first), and Copy quote with link under the popover's …; a reload of the thoughts is let run on its own (void); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+// no page menu on a touch long-press (the selection and its handles come first), and Copy quote with link under the popover's …; a reload of the thoughts is let run on its own (void); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); a text box's text size, the last one chosen kept on this device for the next box.
 import { asNode, asElement, asHTMLElement } from '../../../lib/dom';
+import { STORAGE } from '../../../names';
+import { readDevice, writeDevice } from '../../lib/deviceStorage';
 import { backend } from '../../lib/backend';
 import { buildMarginUrl, parseMarginUrl } from '../../lib/deeplink';
 import { ariaKeys, isEditable, keyText, modKey, type ReaderCommand, shortcutKey } from '../../lib/keys';
@@ -14,10 +16,10 @@ import { boxOf, isBlankBox, pageLocation, parseLocation, pdfLocation, spotOf, st
 import { plainQuote, quoteWithLink } from '../../lib/quote';
 import { copyImage } from '../../../lib/copyImage';
 import { bookDisplayTitle } from '../../model/titles';
-import type { Annotation, Book, BoxAs, Color, Location, PdfBox, Thought, ThoughtSource } from '../../model/types';
+import type { Annotation, Book, BoxAs, Color, Location, PdfBox, TextBoxSize, Thought, ThoughtSource } from '../../model/types';
 import { stepZoom } from '../../renderers/pdf/zoom';
 import type { SelectionInfo, TextPlacement } from '../../renderers/types';
-import { isTextBox, TEXT_BOX_COLOR, textBoxOf } from '../../lib/textBoxes';
+import { isTextBox, isTextBoxSize, TEXT_BOX_COLOR, textBoxOf } from '../../lib/textBoxes';
 import { TextBoxLayer, type ShownTextBox, type TextBoxDraft } from './textBox/TextBoxLayer';
 import { linkingNotes, type Backlink } from '../marginalia/backlinks';
 import { MarginColumn, type MarginActions } from '../marginalia/MarginColumn';
@@ -111,6 +113,12 @@ const EPUB_LINE_PX = 29;
 const ARROW_LINE_PX = 40;
 /** A margin focus request for a thought that never gets a margin note is dropped after this long. */
 export const MARGIN_FOCUS_MS = 3000;
+/** The text size last chosen on a text box on this device (Marknest); medium before any. */
+function lastTextSize(): TextBoxSize {
+  const v = readDevice(STORAGE.textBoxSize);
+  return isTextBoxSize(v) ? v : 'medium';
+}
+
 /** The reader body width up to which the notebook and contents open over the page (App.css, mn-reader-body). */
 export const PANEL_OVERLAY_MAX = 560;
 
@@ -751,11 +759,13 @@ export function ReaderView({
     setTextModeWanted(false);
     const box = boxOf(placed.location);
     if (!box || placed.location.kind !== 'pdf') return;
-    setTextDraft({ key: ++textDraftKey.current, location: placed.location, page: placed.location.value.page, box });
+    // Marknest: at the text size last chosen on a box (this device).
+    setTextDraft({ key: ++textDraftKey.current, location: placed.location, page: placed.location.value.page, box, size: lastTextSize() });
   };
   const createTextBox = async (draft: TextBoxDraft, body: string) => {
     try {
-      await createThought({ body, location: draft.location, textBox: { color: TEXT_BOX_COLOR } });
+      const size = draft.size ?? 'medium';
+      await createThought({ body, location: draft.location, textBox: { color: TEXT_BOX_COLOR, ...(size !== 'medium' ? { size } : {}) } });
       setTextDraft((d) => (d?.key === draft.key ? null : d));
     } catch (e) {
       setProblem(String(e));
@@ -766,6 +776,11 @@ export function ReaderView({
   const colorTextBox = (t: Thought, color: Color) => attempt(() => updateThought(t.id, { textBox: { color } }));
   /** No background (fork): the box's ground and frame go, or come back. */
   const clearTextBox = (t: Thought, clear: boolean) => attempt(() => updateThought(t.id, { textBox: { background: clear ? 'none' : null } }));
+  /** A text size chosen (Marknest): the box's, and the next new box's on this device. */
+  const sizeTextBox = (t: Thought, size: TextBoxSize) => {
+    writeDevice(STORAGE.textBoxSize, size);
+    attempt(() => updateThought(t.id, { textBox: { size } }));
+  };
   /**
    * A text box moved or resized: its new box, at the text nearest its new top left (where versions without
    * text boxes show it). Before the page has rendered, the old offset stays with the new box.
@@ -1838,6 +1853,7 @@ export function ReaderView({
                       onEdit={() => setTextModeWanted(false)}
                       onColor={colorTextBox}
                       onClear={clearTextBox}
+                      onSize={sizeTextBox}
                       onPlace={placeTextBox}
                       onDelete={deleteThought}
                       math={math}

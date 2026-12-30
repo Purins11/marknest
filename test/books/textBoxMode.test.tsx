@@ -2,7 +2,7 @@
 // at commit 51f9634: obsidian/test/textBoxMode.test.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, Marknest’s test plugin (plugin.ts), and a box being written in that looks again
-// when its scroller shrinks (Obsidian on a phone).
+// when its scroller shrinks (Obsidian on a phone), and a box's text size (A− and A+), the last one chosen for the next box.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -415,6 +415,51 @@ describe('a saved text box’s tools (PDF, fork, stage 2)', () => {
     await waitFor(async () => expect(JSON.parse((await saved(bookId)).location!).value.box).toEqual({ ...BOX, x: 0.54, y: 0.15 }));
     fireEvent.keyDown(within(box).getByRole('button', { name: 'Resize text box' }), { key: 'ArrowRight' });
     await waitFor(async () => expect(JSON.parse((await saved(bookId)).location!).value.box).toEqual({ x: 0.54, y: 0.15, w: 0.41, h: BOX.h }));
+  });
+
+  it('Marknest: A+ and A− on the bar change the text size, saved with the box; at either end the button is off', async () => {
+    const { bookId, bar, box, input } = await writing('green');
+    const bigger = () => within(bar).getByRole('button', { name: /^Bigger text/ });
+    const smaller = () => within(bar).getByRole('button', { name: /^Smaller text/ });
+    expect(bigger().getAttribute('aria-label')).toBe('Bigger text (Text size: Medium)');
+    expect(box.className).not.toMatch(/tb-size-/);
+    fireEvent.click(bigger());
+    await waitFor(async () => expect((await saved(bookId)).textBox).toEqual({ color: 'green', size: 'large' }));
+    await waitFor(() => expect(box.classList.contains('tb-size-large')).toBe(true));
+    fireEvent.click(bigger());
+    await waitFor(async () => expect((await saved(bookId)).textBox).toEqual({ color: 'green', size: 'xlarge' }));
+    await waitFor(() => expect((bigger() as HTMLButtonElement).disabled).toBe(true));
+    // A colour keeps the size; writing goes on.
+    fireEvent.click(within(bar).getByRole('button', { name: 'Blue' }));
+    await waitFor(async () => expect((await saved(bookId)).textBox).toEqual({ color: 'blue', size: 'xlarge' }));
+    expect(screen.getByRole('textbox', { name: 'Text box' })).toBe(input);
+    for (let i = 0; i < 3; i++) {
+      fireEvent.click(smaller());
+      await waitFor(() => expect(box.className).toMatch(i === 0 ? /tb-size-large/ : i === 1 ? /^(?!.*tb-size-)/ : /tb-size-small/));
+    }
+    await waitFor(async () => expect((await saved(bookId)).textBox).toEqual({ color: 'blue', size: 'small' }));
+    expect((smaller() as HTMLButtonElement).disabled).toBe(true);
+    // Medium again: stored as no size at all.
+    fireEvent.click(bigger());
+    await waitFor(async () => expect((await saved(bookId)).textBox).toEqual({ color: 'blue' }));
+  });
+
+  it('Marknest: the next new box gets the size last chosen, and is saved with it; a box opens again at its size', async () => {
+    const { bookId, bar, box } = await writing();
+    fireEvent.click(within(bar).getByRole('button', { name: /^Bigger text/ }));
+    await waitFor(() => expect(box.classList.contains('tb-size-large')).toBe(true));
+    act(() => (document.activeElement as HTMLElement).blur());
+    const input = await place(pdfLocation({ page: 1, start: 0, end: 0, y: 0.5, box: { x: 0.1, y: 0.5, w: 0.3, h: 0.03 } }));
+    expect(input.closest<HTMLElement>('.pdf-tb')!.classList.contains('tb-size-large')).toBe(true);
+    write(input, 'second');
+    await waitFor(async () => {
+      const made = (await backend().listThoughts(bookId)).find((t) => t.body === 'second');
+      expect(made?.textBox).toEqual({ color: 'yellow', size: 'large' });
+    });
+    const view = app.workspace.getLeavesOfType(VIEW_TYPE)[0].view as MarginView;
+    await reopen(view, view.file!);
+    const again = await screen.findByRole('button', { name: 'Text box: second' });
+    expect(again.closest<HTMLElement>('.pdf-tb')!.classList.contains('tb-size-large')).toBe(true);
   });
 
   it('the bar goes below a box at the very top of the page', async () => {

@@ -1,12 +1,12 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/test/textBox.test.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and `as never` where a test gives what the types rule out (Marknest type-checks its tests); a clicked box fits in the shown part of the page.
+// Changed for Marknest: import paths, and `as never` where a test gives what the types rule out (Marknest type-checks its tests); a clicked box fits in the shown part of the page; a box's text size.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryAdapter } from 'obsidian';
 import { thoughtWord } from '../../src/books/lib/labels';
 import { pdfLocation, serializeLocation } from '../../src/books/model/location';
-import { isTextBox, MIN_TEXT_BOX, movedBox, patchedTextBox, resizedBox, sameBox, textBoxOf, textBoxStyle, textParts } from '../../src/books/lib/textBoxes';
+import { isTextBox, MIN_TEXT_BOX, movedBox, patchedTextBox, resizedBox, sameBox, steppedSize, textBoxOf, textBoxSize, textBoxStyle, textParts } from '../../src/books/lib/textBoxes';
 import type { Thought } from '../../src/books/model/types';
 import { TEXT_BOX_EDGE_PX, TEXT_BOX_LINE_PX, TEXT_BOX_MIN_PX, TEXT_BOX_WIDTH, textBoxFrom } from '../../src/books/renderers/pdf/boxText';
 import { VaultBackend } from '../../src/books/backend/vaultBackend';
@@ -91,7 +91,7 @@ describe('which thoughts are text boxes', () => {
   const thought = (extra: Partial<Thought> & Record<string, unknown> = {}) => ({ anchorId: null, location: serializeLocation(AT), ...extra });
 
   it('a thought marked as one, on no highlight, at a pdf place with a box', () => {
-    expect(textBoxOf(thought({ textBox: { color: 'blue' } }))).toEqual({ page: 2, box: BOX, color: 'blue', clear: false });
+    expect(textBoxOf(thought({ textBox: { color: 'blue' } }))).toEqual({ page: 2, box: BOX, color: 'blue', clear: false, size: 'medium' });
     expect(textBoxOf(thought({ textBox: { color: 'blue', background: 'none' } }))?.clear).toBe(true);
     expect(isTextBox(thought({ textBox: { color: 'blue' } }))).toBe(true);
   });
@@ -126,6 +126,36 @@ describe('which thoughts are text boxes', () => {
     expect(patchedTextBox({ color: 'green' }, { color: 'orange' as never })).toEqual({ color: 'green' });
     expect(patchedTextBox('yes', { color: 'pink' })).toEqual({ color: 'pink' });
     expect(patchedTextBox(null, {})).toEqual({ color: 'yellow' });
+  });
+
+  it('Marknest: a text size is kept; none, medium or one this version does not know is medium (stored as no size)', () => {
+    expect(textBoxOf(thought({ textBox: { color: 'blue', size: 'large' } }))?.size).toBe('large');
+    expect(textBoxOf(thought({ textBox: { color: 'blue', size: 'huge' as never } }))?.size).toBe('medium');
+    expect(textBoxStyle({ color: 'blue', size: 'xlarge' })).toEqual({ color: 'blue', size: 'xlarge' });
+    expect(textBoxStyle({ color: 'blue', size: 'small', background: 'none' })).toEqual({ color: 'blue', background: 'none', size: 'small' });
+    expect(textBoxStyle({ color: 'blue', size: 'medium' })).toEqual({ color: 'blue' });
+    expect(textBoxStyle({ color: 'blue', size: 3 })).toEqual({ color: 'blue' });
+    expect(textBoxSize({ color: 'blue' })).toBe('medium');
+    expect(textBoxSize(null)).toBe('medium');
+  });
+
+  it('Marknest: a size is changed by its patch only; a colour or the ground keeps it, as a version without sizes does', () => {
+    expect(patchedTextBox({ color: 'green' }, { size: 'large' })).toEqual({ color: 'green', size: 'large' });
+    expect(patchedTextBox({ color: 'green', size: 'large' }, { size: 'medium' })).toEqual({ color: 'green' });
+    expect(patchedTextBox({ color: 'green', size: 'xlarge' }, { color: 'blue' })).toEqual({ color: 'blue', size: 'xlarge' });
+    expect(patchedTextBox({ color: 'green', size: 'xlarge' }, { background: 'none' })).toEqual({ color: 'green', size: 'xlarge', background: 'none' });
+    // A size a later version stored stays until one is chosen here.
+    expect(patchedTextBox({ color: 'green', size: 'huge' }, { color: 'blue' })).toEqual({ color: 'blue', size: 'huge' });
+    expect(patchedTextBox({ color: 'green', size: 'huge' }, { size: 'small' })).toEqual({ color: 'green', size: 'small' });
+    expect(patchedTextBox({ color: 'green' }, { size: 'huge' as never })).toEqual({ color: 'green' });
+  });
+
+  it('Marknest: the sizes step from small to extra large, and no further', () => {
+    expect(steppedSize('medium', 1)).toBe('large');
+    expect(steppedSize('large', 1)).toBe('xlarge');
+    expect(steppedSize('xlarge', 1)).toBeNull();
+    expect(steppedSize('medium', -1)).toBe('small');
+    expect(steppedSize('small', -1)).toBeNull();
   });
 
   it('is called Text beside its name; others stay Thought or Translation', () => {

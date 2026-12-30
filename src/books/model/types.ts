@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/lib/types.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: a text box's text size (TextBoxStyle.size).
 export type Format = 'pdf' | 'epub' | 'txt' | 'md' | 'html';
 
 export const COLORS = ['yellow', 'green', 'blue', 'pink', 'purple'] as const;
@@ -161,13 +161,24 @@ export interface TextBoxStyle {
    * and thin frame. Versions without it show the box with its ground.
    */
   background?: 'none';
+  /**
+   * Its text's size (Marknest): `small`, `large` or `xlarge`. Absent: medium, the size every box had before.
+   * Versions without it show the box at medium and keep the field.
+   */
+  size?: Exclude<TextBoxSize, 'medium'>;
 }
 
 /** A change to a text box's look (fork): a colour, and/or its ground taken away (`none`) or back (null). */
 export interface TextBoxPatch {
   color?: Color;
   background?: 'none' | null;
+  /** Medium takes the stored size away. */
+  size?: TextBoxSize;
 }
+
+/** A text box's text sizes (Marknest), smallest first; medium is the one stored as no size at all. */
+export const TEXT_BOX_SIZES = ['small', 'medium', 'large', 'xlarge'] as const;
+export type TextBoxSize = (typeof TEXT_BOX_SIZES)[number];
 
 export interface NewThoughtInput {
   bookId: string;

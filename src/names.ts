@@ -111,6 +111,8 @@ export const STORAGE = {
   hintDismissed: 'marknest.books.hint.firstThought.dismissed',
   /** The box pictures this device made, in Obsidian's storage for the vault (App.saveLocalStorage). */
   boxPictures: 'marknest.books.boxPictures',
+  /** The text size last chosen on a text box: the next new box gets it. */
+  textBoxSize: 'marknest.books.textBox.size',
 } as const;
 
 /** The window key that hands the book reader over to the next build when the plugin updates. */

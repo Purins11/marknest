@@ -2,7 +2,7 @@
  * Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
  * at commit 51f9634: src/features/reader/textBox/textBox.css.
  * Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
- * Changed for Marknest: nothing.
+ * Changed for Marknest: a box's text size (tb-size-*, --tb-size) and its A− and A+ (pdf-tb-size).
  */
 /*
  * Text boxes on PDF pages (fork). The layer covers its page and catches nothing itself; each box is placed
@@ -22,7 +22,7 @@
   box-sizing: border-box;
   pointer-events: auto;
   font-family: var(--font-interface, system-ui, sans-serif);
-  font-size: calc(var(--scale-factor, 1) * 11px);
+  font-size: calc(var(--scale-factor, 1) * 11px * var(--tb-size, 1));
   line-height: 1.45;
   color: #2c2c2c;
   /* Thin over the page: the text under it still reads. */
@@ -115,6 +115,10 @@
  * the grip on its top edge moves it, the corner resizes it.
  */
 .pdf-tb.is-moving { opacity: 0.85; }
+/* Its text's size (Marknest; lib/textBoxes.ts TEXT_BOX_SCALE): medium is the 11px above. */
+.pdf-tb.tb-size-small { --tb-size: 0.8; }
+.pdf-tb.tb-size-large { --tb-size: 1.35; }
+.pdf-tb.tb-size-xlarge { --tb-size: 1.8; }
 .pdf-tb-bar {
   position: absolute;
   left: -1px;
@@ -136,6 +140,7 @@
 .pdf-tb-bar.is-below { bottom: auto; top: calc(100% + 8px); }
 .pdf-tb-color,
 .pdf-tb-clear,
+.pdf-tb-size,
 .pdf-tb-delete,
 .pdf-tb-grip,
 .pdf-tb-resize {
@@ -164,6 +169,22 @@
   color: var(--interactive-accent, #378add);
   background: var(--background-modifier-hover, rgba(0, 0, 0, 0.06));
 }
+.pdf-tb-size {
+  display: grid;
+  grid-auto-flow: column;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 2px;
+  border-radius: 4px;
+  font-weight: 600;
+  color: var(--text-normal, #222);
+}
+.pdf-tb-size.is-smaller { font-size: 11px; }
+.pdf-tb-size.is-bigger { font-size: 14px; }
+.pdf-tb-size span { font-size: 10px; margin-left: 1px; }
+.pdf-tb-size:hover:not(:disabled) { background: var(--background-modifier-hover, rgba(0, 0, 0, 0.06)); }
+.pdf-tb-size:disabled { opacity: 0.35; cursor: default; }
 .pdf-tb-delete:hover { color: var(--text-error, #c0392b); background: var(--background-modifier-hover, rgba(0, 0, 0, 0.06)); }
 .pdf-tb-grip {
   position: absolute;
@@ -197,6 +218,7 @@
 }
 .pdf-tb-color:focus-visible,
 .pdf-tb-clear:focus-visible,
+.pdf-tb-size:focus-visible,
 .pdf-tb-delete:focus-visible,
 .pdf-tb-grip:focus-visible,
 .pdf-tb-resize:focus-visible { outline: 2px solid var(--interactive-accent, #378add); outline-offset: 2px; }
@@ -206,6 +228,9 @@
   .pdf-tb-color { width: 24px; height: 24px; }
   .pdf-tb-clear,
   .pdf-tb-delete { width: 28px; height: 28px; }
+  .pdf-tb-size { min-width: 32px; height: 28px; }
+  .pdf-tb-size.is-smaller { font-size: 13px; }
+  .pdf-tb-size.is-bigger { font-size: 17px; }
   .pdf-tb-grip { width: 44px; height: 22px; top: -21px; }
   .pdf-tb-resize { width: 22px; height: 22px; right: -11px; bottom: -11px; }
   .pdf-tb-bar { bottom: calc(100% + 26px); }

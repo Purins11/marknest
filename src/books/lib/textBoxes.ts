@@ -1,9 +1,9 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/lib/textBoxes.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths, and a text box's text size (TextBoxStyle.size).
 import { boxOf, parseLocation } from '../model/location';
-import { COLORS, type Color, type PdfBox, type TextBoxPatch, type TextBoxStyle } from '../model/types';
+import { COLORS, TEXT_BOX_SIZES, type Color, type PdfBox, type TextBoxPatch, type TextBoxSize, type TextBoxStyle } from '../model/types';
 
 /**
  * Text boxes (fork): a thought written straight onto a PDF page, in a box placed by its rectangle. Stored
@@ -20,14 +20,39 @@ export const TEXT_BOX_COLOR: Color = 'yellow';
 /** One of the highlight colours. */
 export const isColor = (v: unknown): v is Color => (COLORS as readonly unknown[]).includes(v);
 
+/** One of the text sizes (Marknest). */
+export const isTextBoxSize = (v: unknown): v is TextBoxSize => (TEXT_BOX_SIZES as readonly unknown[]).includes(v);
+
+/** How much bigger than medium each text size is (Marknest); medium is 11px at 100 %, a PDF's 11pt. */
+export const TEXT_BOX_SCALE: Record<TextBoxSize, number> = { small: 0.8, medium: 1, large: 1.35, xlarge: 1.8 };
+
+/** What each text size is called (Marknest). */
+export const TEXT_BOX_SIZE_NAMES: Record<TextBoxSize, string> = { small: 'Small', medium: 'Medium', large: 'Large', xlarge: 'Extra large' };
+
+/** The text size of a stored `textBox` (Marknest): medium when it has none, or one this version doesn't know. */
+export function textBoxSize(v: unknown): TextBoxSize {
+  const size = v && typeof v === 'object' && !Array.isArray(v) ? (v as { size?: unknown }).size : undefined;
+  return isTextBoxSize(size) ? size : 'medium';
+}
+
+/** The size one step smaller (-1) or bigger (1) than `size`; null past the smallest or the biggest. */
+export function steppedSize(size: TextBoxSize, step: -1 | 1): TextBoxSize | null {
+  return TEXT_BOX_SIZES[TEXT_BOX_SIZES.indexOf(size) + step] ?? null;
+}
+
 /**
  * A stored `textBox` as a style; null when it is no object. A colour this version doesn't know is yellow;
- * a background it doesn't know is the colour's ground.
+ * a background it doesn't know is the colour's ground; a size it doesn't know (or medium) is no size.
  */
 export function textBoxStyle(v: unknown): TextBoxStyle | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const { color, background } = v as { color?: unknown; background?: unknown };
-  return { color: isColor(color) ? color : TEXT_BOX_COLOR, ...(background === 'none' ? { background: 'none' as const } : {}) };
+  const size = textBoxSize(v);
+  return {
+    color: isColor(color) ? color : TEXT_BOX_COLOR,
+    ...(background === 'none' ? { background: 'none' as const } : {}),
+    ...(size !== 'medium' ? { size } : {}),
+  };
 }
 
 /**
@@ -41,6 +66,9 @@ export function patchedTextBox(old: unknown, patch: TextBoxPatch): TextBoxStyle 
   if (typeof next.color !== 'string') next.color = TEXT_BOX_COLOR;
   if (patch.background === 'none') next.background = 'none';
   else if (patch.background === null) delete next.background;
+  // Marknest: a size, or medium (no size); a size a later version stored stays until one is chosen here.
+  if (patch.size === 'medium') delete next.size;
+  else if (isTextBoxSize(patch.size)) next.size = patch.size;
   return next as unknown as TextBoxStyle;
 }
 
@@ -51,6 +79,8 @@ export interface TextBoxPlace {
   color: Color;
   /** No ground and no frame (fork): the text alone on the page. */
   clear: boolean;
+  /** Its text's size (Marknest). */
+  size: TextBoxSize;
 }
 
 /**
@@ -63,7 +93,7 @@ export function textBoxOf(t: { anchorId?: string | null; location?: string | nul
   const loc = parseLocation(t.location ?? null);
   const box = boxOf(loc);
   if (!box || loc?.kind !== 'pdf') return null;
-  return { page: loc.value.page, box, color: style.color, clear: style.background === 'none' };
+  return { page: loc.value.page, box, color: style.color, clear: style.background === 'none', size: style.size ?? 'medium' };
 }
 
 export const isTextBox = (t: { anchorId?: string | null; location?: string | null; textBox?: unknown }): boolean => textBoxOf(t) !== null;

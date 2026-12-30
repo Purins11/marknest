@@ -4,12 +4,13 @@
 // Changed for Marknest: import paths, and a box being written in looks again when its scroller is resized (Obsidian on
 // a phone makes room for the keyboard by shrinking the app; the visual viewport stays as it was), and the box clears
 // its height before measuring (the stylesheet's auto) instead of writing auto, through Obsidian's setCssStyles; in a popout window its nodes, selection and listeners are
-// that window's (lib/dom.ts).
+// that window's (lib/dom.ts); a box's text has a size (A− and A+ on its bar, next to the colours), its bar stays inside
+// what its scroller shows.
 import { asNode } from '../../../../lib/dom';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { movedBox, resizedBox, sameBox, textParts, type TextBoxPlace } from '../../../lib/textBoxes';
-import { COLORS, type Color, type Location, type PdfBox, type Thought } from '../../../model/types';
+import { movedBox, resizedBox, sameBox, steppedSize, TEXT_BOX_SIZE_NAMES, textParts, type TextBoxPlace } from '../../../lib/textBoxes';
+import { COLORS, type Color, type Location, type PdfBox, type TextBoxSize, type Thought } from '../../../model/types';
 import type { MathHost } from '../ReaderView';
 import './textBox.css';
 
@@ -35,6 +36,8 @@ export interface TextBoxDraft {
   location: Location;
   page: number;
   box: PdfBox;
+  /** Its text's size: the size last chosen (Marknest). Medium without it. */
+  size?: TextBoxSize;
 }
 
 export interface TextBoxLayerProps {
@@ -59,6 +62,8 @@ export interface TextBoxLayerProps {
   onColor: (t: Thought, color: Color) => void;
   /** No background pressed on a saved box's bar (fork): true takes its ground and frame away, false brings them back. */
   onClear: (t: Thought, clear: boolean) => void;
+  /** A text size chosen on a saved box's bar (Marknest). */
+  onSize?: (t: Thought, size: TextBoxSize) => void;
   /** A saved box moved or resized: its new box (the page's fractions). Rejects if it couldn't be saved. */
   onPlace: (t: Thought, box: PdfBox) => Promise<unknown>;
   /** Delete on a saved box's bar. */
@@ -71,7 +76,7 @@ const pct = (v: number) => `${v * 100}%`;
 const COLOR_NAMES: Record<Color, string> = { yellow: 'Yellow', green: 'Green', blue: 'Blue', pink: 'Pink', purple: 'Purple' };
 
 export function TextBoxLayer(p: TextBoxLayerProps) {
-  const { layer, boxes, draft, onCreate, onDiscard, onSave, onEmptied, onEdit, onColor, onClear, onPlace, onDelete, math } = p;
+  const { layer, boxes, draft, onCreate, onDiscard, onSave, onEmptied, onEdit, onColor, onClear, onSize, onPlace, onDelete, math } = p;
   const [editing, setEditing] = useState<string | null>(null);
   /** The text a new box was left with: shown while it is saved, and written on if that fails. */
   const [left, setLeft] = useState<{ key: number; text: string; saving: boolean } | null>(null);
@@ -88,6 +93,7 @@ export function TextBoxLayer(p: TextBoxLayerProps) {
         box={b.box}
         color={b.color}
         clear={b.clear}
+        size={b.size}
         body={t.body}
         math={math}
         editing={editing === t.id}
@@ -104,6 +110,7 @@ export function TextBoxLayer(p: TextBoxLayerProps) {
         tools={{
           onColor: (c) => onColor(t, c),
           onClear: (clear) => onClear(t, clear),
+          ...(onSize ? { onSize: (size: TextBoxSize) => onSize(t, size) } : {}),
           onPlace: (box) => onPlace(t, box),
           onDelete: () => {
             setEditing((id) => (id === t.id ? null : id));
@@ -121,6 +128,7 @@ export function TextBoxLayer(p: TextBoxLayerProps) {
         key={`new-${draft.key}`}
         box={draft.box}
         color="yellow"
+        size={draft.size}
         body={mine?.text ?? ''}
         editing={!mine?.saving}
         isNew
@@ -150,6 +158,7 @@ export function TextBoxLayer(p: TextBoxLayerProps) {
 interface Tools {
   onColor: (color: Color) => void;
   onClear: (clear: boolean) => void;
+  onSize?: (size: TextBoxSize) => void;
   onPlace: (box: PdfBox) => Promise<unknown>;
   onDelete: () => void;
 }
@@ -163,6 +172,7 @@ function TextBox({
   box,
   color,
   clear = false,
+  size = 'medium',
   body,
   math,
   editing,
@@ -175,6 +185,8 @@ function TextBox({
   color: Color;
   /** No ground and no frame (fork); while it is written in, it looks like any box being written in. */
   clear?: boolean;
+  /** Its text's size (Marknest). */
+  size?: TextBoxSize;
   body: string;
   math?: MathHost;
   editing: boolean;
@@ -302,6 +314,22 @@ function TextBox({
     place(kind === 'move' ? movedBox(shown, dir[0] * step, dir[1] * step) : resizedBox(shown, dir[0] * step, dir[1] * step));
   };
 
+  // Marknest: the bar starts at the box's left edge; past the right of what the scroller shows (a box near the
+  // page's right edge, a zoomed page, a phone), it moves left as far as it has to, and no further than the left.
+  const bar = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = bar.current;
+    const scroller = el?.closest<HTMLElement>('.pdf-scroller');
+    if (!el || !scroller) return;
+    el.setCssStyles({ transform: '' });
+    const r = el.getBoundingClientRect();
+    const s = scroller.getBoundingClientRect();
+    const right = s.left + scroller.clientLeft + scroller.clientWidth - 4;
+    const left = s.left + scroller.clientLeft + 4;
+    const shift = Math.min(Math.max(0, r.right - right), Math.max(0, r.left - left));
+    if (shift > 0) el.setCssStyles({ transform: `translateX(${-shift}px)` });
+  });
+
   const style = { left: pct(shown.x), top: pct(shown.y), width: pct(shown.w), minHeight: pct(shown.h) };
   // The bar goes below a box at the very top of the page, where above would be off it.
   const barBelow = shown.y < 0.06;
@@ -309,7 +337,7 @@ function TextBox({
   return (
     <div
       ref={root}
-      className={`pdf-tb is-${color}${clear ? ' is-clear' : ''}${editing ? ' is-editing' : ''}${preview ? ' is-moving' : ''}`}
+      className={`pdf-tb is-${color}${clear ? ' is-clear' : ''}${size !== 'medium' ? ` tb-size-${size}` : ''}${editing ? ' is-editing' : ''}${preview ? ' is-moving' : ''}`}
       style={style}
       onBlur={(e) => {
         if (!editing) return;
@@ -328,7 +356,7 @@ function TextBox({
       }}
     >
       {editing ? (
-        <TextBoxInput ref={input} initial={body} isNew={isNew} onResize={keep} />
+        <TextBoxInput ref={input} initial={body} isNew={isNew} size={size} onResize={keep} />
       ) : (
         <button ref={button} type="button" className="pdf-tb-text" aria-label={`Text box: ${body}`} onClick={onStart}>
           <BoxText text={body} math={math} />
@@ -336,7 +364,7 @@ function TextBox({
       )}
       {editing && tools && (
         <>
-          <div className={`pdf-tb-bar${barBelow ? ' is-below' : ''}`} role="toolbar" aria-label="Text box" onPointerDown={keepFocus}>
+          <div ref={bar} className={`pdf-tb-bar${barBelow ? ' is-below' : ''}`} role="toolbar" aria-label="Text box" onPointerDown={keepFocus}>
             {COLORS.map((c) => (
               <button
                 key={c}
@@ -349,6 +377,8 @@ function TextBox({
               />
             ))}
             <span className="pdf-tb-sep" aria-hidden="true" />
+            {tools.onSize && <SizeButtons size={size} onSize={tools.onSize} />}
+            {tools.onSize && <span className="pdf-tb-sep" aria-hidden="true" />}
             <button
               type="button"
               className="pdf-tb-clear"
@@ -399,6 +429,37 @@ function TextBox({
   );
 }
 
+/** A− and A+ (Marknest): the box's text a size smaller or bigger; the name of the size it has, on both. */
+function SizeButtons({ size, onSize }: { size: TextBoxSize; onSize: (size: TextBoxSize) => void }) {
+  const smaller = steppedSize(size, -1);
+  const bigger = steppedSize(size, 1);
+  const now = `Text size: ${TEXT_BOX_SIZE_NAMES[size]}`;
+  return (
+    <>
+      <button
+        type="button"
+        className="pdf-tb-size is-smaller"
+        aria-label={`Smaller text (${now})`}
+        title={`Smaller text (${now})`}
+        disabled={!smaller}
+        onClick={() => smaller && onSize(smaller)}
+      >
+        A<span aria-hidden="true">−</span>
+      </button>
+      <button
+        type="button"
+        className="pdf-tb-size is-bigger"
+        aria-label={`Bigger text (${now})`}
+        title={`Bigger text (${now})`}
+        disabled={!bigger}
+        onClick={() => bigger && onSize(bigger)}
+      >
+        A<span aria-hidden="true">+</span>
+      </button>
+    </>
+  );
+}
+
 /**
  * The text being written, as typed. It grows with its text (the box's width stays) and starts focused,
  * with the caret at the end. Its box decides when writing ends (leaving it, Esc).
@@ -407,11 +468,14 @@ function TextBoxInput({
   ref,
   initial,
   isNew,
+  size,
   onResize,
 }: {
   ref: RefObject<HTMLTextAreaElement | null>;
   initial: string;
   isNew: boolean;
+  /** Its text's size: measured again when it changes (Marknest). */
+  size?: TextBoxSize;
   /** Its height was set again (it grew or shrank with its text). */
   onResize?: () => void;
 }) {
@@ -430,7 +494,7 @@ function TextBoxInput({
     el.setCssStyles({ height: `${el.scrollHeight}px` });
     // onResize is the box's keep, which reads refs only.
     onResize?.();
-  }, [ref, text]);
+  }, [ref, text, size]);
   return (
     <textarea
       ref={ref}
