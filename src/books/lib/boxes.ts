@@ -1,8 +1,9 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/lib/boxes.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths, and a listed quote has its part on the next page (fullQuote).
 import { boxOf, parseLocation, placeName } from '../model/location';
+import { fullQuote } from './quote';
 import type { Annotation, BoxAs, Location } from '../model/types';
 
 /** What a box is called where its text would be: `p. 2 · Box`. */
@@ -35,4 +36,4 @@ export function boxCaptionOf(a: Pick<Annotation, 'location'>): string {
 
 /** A highlight's quote as lists show it: an image box's caption in place of its text. */
 export const listedQuote = (a: Pick<Annotation, 'location' | 'quote'> & { boxAs?: unknown }): string =>
-  isImageBox(a) ? boxCaptionOf(a) : a.quote;
+  isImageBox(a) ? boxCaptionOf(a) : fullQuote(a);

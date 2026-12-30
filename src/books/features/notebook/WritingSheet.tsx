@@ -1,13 +1,14 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/WritingSheet.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); a Note's formulas
+// Changed for Marknest: a PDF highlight's part on the next page is in its text (fullQuote); import paths; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); a Note's formulas
 // are drawn (lib/MathText.tsx).
 import { asHTMLElement } from '../../../lib/dom';
 import { MathText } from '../../../lib/MathText';
 import type { EditorView } from '@codemirror/view';
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { isImageBox, listedQuote } from '../../lib/boxes';
+import { fullQuote } from '../../lib/quote';
 import { labelText, thoughtLabel, thoughtPlace } from '../../lib/labels';
 import type { Annotation, Location, Thought } from '../../model/types';
 import { useEditorOwner } from './editorOwners';
@@ -157,7 +158,7 @@ export function WritingSheet({ thought, thoughts, annotations, onSave, onSwitch,
                 aria-label="Quote the highlight"
                 title="Quote the highlight"
                 onMouseDown={keepFocus}
-                onClick={format((v) => insertQuote(v, anchor.quote))}
+                onClick={format((v) => insertQuote(v, fullQuote(anchor)))}
               >
                 ❝
               </button>

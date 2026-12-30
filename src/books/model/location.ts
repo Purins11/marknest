@@ -1,11 +1,11 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/lib/location.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: a PDF highlight's part on the next page (`next`): read, checked, and in the label (p. 2–3).
 import type { EpubLocationValue, Format, Location, PdfBox, PdfLocationValue } from './types';
 
 export function pdfLocation(value: PdfLocationValue): Location {
-  return { kind: 'pdf', value, label: `p. ${value.page}` };
+  return { kind: 'pdf', value, label: value.next ? `p. ${value.page}–${value.next.page}` : `p. ${value.page}` };
 }
 
 /** A point (no selection) on a pdf page: `start === end` = the start of a text line; `y` = its top as a fraction of the page height. */
@@ -130,6 +130,13 @@ const validBox = (b: unknown): b is PdfBox => {
   );
 };
 
+/** A highlight's part on the next page (Marknest): a later page, whole offsets with text between them, its text. */
+const validNext = (n: unknown, page: number): boolean => {
+  if (!n || typeof n !== 'object') return false;
+  const { page: p, start, end, quote } = n as Record<string, unknown>;
+  return isInt(p) && p > page && isInt(start) && isInt(end) && start >= 0 && start < end && typeof quote === 'string' && quote.trim() !== '';
+};
+
 /** Offsets and `y` of a paged location value: whole offsets, `0 <= start <= end`, `y` within 0–1. */
 const validOffsets = (val: Record<string, unknown>): boolean =>
   isInt(val.start) &&
@@ -157,6 +164,11 @@ export function parseLocation(json: string | null | undefined): Location | null 
       if (val.box !== undefined && !validBox(val.box)) {
         const { box: _box, ...rest } = val;
         return { ...(v as Location), value: rest as unknown as PdfLocationValue } as Location;
+      }
+      // Marknest: a next page's part that can't be one is dropped; the part on this page is still good.
+      if (val.next !== undefined && !validNext(val.next, val.page)) {
+        const { next: _next, ...rest } = val;
+        return { ...(v as Location), value: rest as unknown as PdfLocationValue, label: `p. ${val.page}` } as Location;
       }
       return v as Location;
     }

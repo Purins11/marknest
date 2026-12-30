@@ -1,10 +1,11 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/mirror/generate.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths; Marknest's note form (marknest-book and marknest-progress, cssclasses: [marknest], no
+// Changed for Marknest: a PDF highlight's part on the next page is in its text (fullQuote); import paths; Marknest's note form (marknest-book and marknest-progress, cssclasses: [marknest], no
 // tag, [!mn-note] and [!mn-thought] callouts, obsidian://marknest links) and its notice; a picture without a width (not a PNG).
 import { buildNotebook, type NotebookEntry } from '../features/notebook/notebookModel';
 import { isImageBox } from '../lib/boxes';
+import { fullQuote } from '../lib/quote';
 import { isTranslation } from '../lib/labels';
 import { sectionPathAt } from '../lib/outline';
 import { isTextBox } from '../lib/textBoxes';
@@ -113,7 +114,7 @@ function quoteCallout(book: Book, a: Annotation, location: Location | null, thou
     const image = images?.get(a.id);
     lines.push(image ? `> ${imageEmbed(image.path, image.width)}` : '> *Box: its picture is not made yet.*');
   } else {
-    const paragraphs = quoteParagraphs(a.quote, location?.kind ?? book.format, boxOf(location) !== null);
+    const paragraphs = quoteParagraphs(fullQuote(a), location?.kind ?? book.format, boxOf(location) !== null);
     paragraphs.forEach((p, i) => lines.push(...(i ? ['>'] : []), `> ${quoteText(p)}`));
   }
   const note = ownText(a.note);

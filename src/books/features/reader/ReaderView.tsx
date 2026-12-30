@@ -2,7 +2,8 @@
 // at commit 51f9634: src/features/reader/ReaderView.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, the container name in a comment, the notebook's back button (onBack), a PDF box's Copy image and Copy text (copied right after boxing, with copyBoxOnDraw),
-// no page menu on a touch long-press (the selection and its handles come first), and Copy quote with link under the popover's …; a reload of the thoughts is let run on its own (void); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); a text box's text size, the last one chosen kept on this device for the next box.
+// no page menu on a touch long-press (the selection and its handles come first), and Copy quote with link under the popover's …; a reload of the thoughts is let run on its own (void); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); a text box's text size, the last one chosen kept on this device for the next box; a PDF highlight's part on the next
+// page is in what it copies and translates (fullQuote).
 import { asNode, asElement, asHTMLElement } from '../../../lib/dom';
 import { STORAGE } from '../../../names';
 import { readDevice, writeDevice } from '../../lib/deviceStorage';
@@ -13,7 +14,7 @@ import { touchPress } from '../../lib/touchSelection';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { boxShownAs, listedQuote } from '../../lib/boxes';
 import { boxOf, isBlankBox, pageLocation, parseLocation, pdfLocation, spotOf, startLocation, withSpot } from '../../model/location';
-import { plainQuote, quoteWithLink } from '../../lib/quote';
+import { fullQuote, plainQuote, quoteWithLink } from '../../lib/quote';
 import { copyImage } from '../../../lib/copyImage';
 import { bookDisplayTitle } from '../../model/titles';
 import type { Annotation, Book, BoxAs, Color, Location, PdfBox, TextBoxSize, Thought, ThoughtSource } from '../../model/types';
@@ -876,7 +877,7 @@ export function ReaderView({
 
   const onCopy = () =>
     run(async () => {
-      const text = popover?.mode === 'new' ? popover.selection.quote : (selected?.quote ?? '');
+      const text = popover?.mode === 'new' ? fullQuote(popover.selection) : selected ? fullQuote(selected) : '';
       await navigator.clipboard.writeText(isEpub ? plainQuote(text) : text);
     });
   /** Marknest: the popover's … → Copy quote with link, for the selection or the clicked highlight (as the page menu's). */
@@ -980,7 +981,7 @@ export function ReaderView({
     if (!popover) return;
     const fromSelection = popover.mode === 'new' ? popover.selection : null;
     const annotationId = popover.mode === 'existing' ? popover.annotationId : null;
-    const text = fromSelection ? fromSelection.quote : (selected?.quote ?? '');
+    const text = fromSelection ? fullQuote(fromSelection) : selected ? fullQuote(selected) : '';
     if (!text.trim()) return;
     const location = fromSelection ? fromSelection.location : annotationId ? highlightPlace(annotationId) : null;
     const page = (location && spotOf(location)?.page) ?? null;
@@ -1176,12 +1177,12 @@ export function ReaderView({
     attempt(async () => {
       // An EPUB's source indentation and block breaks are layout, not text: one space between words. A PDF
       // quote is copied as it is.
-      await navigator.clipboard.writeText(isEpub ? plainQuote(sel.quote) : sel.quote);
+      await navigator.clipboard.writeText(isEpub ? plainQuote(sel.quote) : fullQuote(sel));
       setNotice('Copied');
     });
   const copyQuote = (sel: { location: Location; quote: string }) =>
     attempt(async () => {
-      const quote = isEpub ? plainQuote(sel.quote) : sel.quote;
+      const quote = isEpub ? plainQuote(sel.quote) : fullQuote(sel);
       if (onCopyQuote) await onCopyQuote(sel.location, quote);
       else await navigator.clipboard.writeText(quoteWithLink(quote, buildMarginUrl(book.id, { location: sel.location })));
       setNotice('Quote copied');

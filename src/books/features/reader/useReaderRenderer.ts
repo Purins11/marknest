@@ -2,13 +2,14 @@
 // at commit 51f9634: src/features/reader/useReaderRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, the log names, a PDF box's picture (boxPicture), and the async work of a
-// re-anchor and of the last place's save is let run on its own (the renderer's callbacks return nothing).
+// re-anchor and of the last place's save is let run on its own (the renderer's callbacks return nothing); a re-anchored
+// PDF highlight found again on its own page keeps its part on the next page.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { debounce } from '../../lib/debounce';
 import { register as registerFlush } from '../notebook/editorRegistry';
 import { backend } from '../../lib/backend';
-import { isPagedFormat, pageLocation, parseLocation, spotOf, startLocation } from '../../model/location';
+import { isPagedFormat, pageLocation, parseLocation, pdfLocation, spotOf, startLocation } from '../../model/location';
 import type { AnnotationPatchInput, Book, Format, Location, OutlineEntry, PdfBox } from '../../model/types';
 import { createRenderer } from '../../renderers/createRenderer';
 import { parseZoom, serializeZoom } from '../../renderers/pdf/zoom';
@@ -291,8 +292,11 @@ export function useReaderRenderer(
       r.onAnchorMismatch((a) => {
         void (async () => {
           try {
-            const loc = await r.findQuote(a.quote, a.location);
+            let loc = await r.findQuote(a.quote, a.location);
             if (!alive) return;
+            // Marknest: found again on its own page, it still runs on to the next one.
+            const next = a.location.kind === 'pdf' ? a.location.value.next : undefined;
+            if (next && loc?.kind === 'pdf' && a.location.kind === 'pdf' && loc.value.page === a.location.value.page) loc = pdfLocation({ ...loc.value, next });
             await handlersRef.current.onReanchor(a.id, loc ? { location: loc, unanchored: false } : { unanchored: true });
           } catch (e) {
             if (alive) handlersRef.current.onError(String(e));

@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/NotebookPanel.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths; the heading says Marknest, a back button where it covers the book (onBack), and a box's Copy image and Copy text; a Note's formulas are drawn
+// Changed for Marknest: a PDF highlight's part on the next page is in its text (fullQuote); import paths; the heading says Marknest, a back button where it covers the book (onBack), and a box's Copy image and Copy text; a Note's formulas are drawn
 // (lib/MathText.tsx).
 import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { coarsePointer } from '../../lib/floating';
@@ -9,7 +9,7 @@ import { MathText } from '../../../lib/MathText';
 import { boxCaptionOf, isImageBox } from '../../lib/boxes';
 import { isTranslation, labelText, placeAt, thoughtLabel, thoughtWord } from '../../lib/labels';
 import { boxOf, isBlankBox, parseLocation, sameSpot } from '../../model/location';
-import { displayQuote } from '../../lib/quote';
+import { displayQuote, fullQuote } from '../../lib/quote';
 import { COLORS, type Annotation, type Location, type Thought } from '../../model/types';
 import { linkedFromText } from '../marginalia/backlinks';
 import { useEditorOwner } from './editorOwners';
@@ -220,7 +220,7 @@ function AnnotationEntry({ entry, current, actions }: { entry: AnnotationEntryDa
   const kind = a.note ? 'note' : 'highlight';
   // An unanchored highlight has no entry location; its stored one still says which format it quotes.
   const asImage = isImageBox(a);
-  const quote = asImage ? boxCaptionOf(a) : displayQuote(a.quote, (location ?? parseLocation(a.location))?.kind);
+  const quote = asImage ? boxCaptionOf(a) : displayQuote(fullQuote(a), (location ?? parseLocation(a.location))?.kind);
   const shown = asImage ? <BoxPicture annotation={a} image={actions.boxImage?.(a) ?? null} /> : quote;
   const link = linkForEntry(entry);
   const isBox = !!boxOf(parseLocation(a.location));
@@ -344,9 +344,9 @@ function ThoughtEntry({
       {anchor && showAnchorQuote && (
         <p
           className={`nb-context nb-color-${anchor.color}`}
-          {...quoteDrag(isImageBox(anchor) ? boxCaptionOf(anchor) : anchor.quote, location && link ? { label: location.label, link } : null)}
+          {...quoteDrag(isImageBox(anchor) ? boxCaptionOf(anchor) : fullQuote(anchor), location && link ? { label: location.label, link } : null)}
         >
-          {isImageBox(anchor) ? <BoxPicture annotation={anchor} image={actions.boxImage?.(anchor) ?? null} /> : anchor.quote}
+          {isImageBox(anchor) ? <BoxPicture annotation={anchor} image={actions.boxImage?.(anchor) ?? null} /> : fullQuote(anchor)}
         </p>
       )}
       {owner.editable ? (

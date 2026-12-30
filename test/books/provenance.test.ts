@@ -24,6 +24,7 @@ const OWN = new Set([
   'test/books/deviceStorage.test.ts',
   'test/books/obsidian-dom.d.ts',
   'test/books/pageMargins.test.ts',
+  'test/books/pdfNextPage.test.ts',
   'test/books/feature.test.ts',
   'test/books/importReadside.test.ts',
   'test/books/noteWriter.test.ts',

@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/lib/types.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: a text box's text size (TextBoxStyle.size).
+// Changed for Marknest: a text box's text size (TextBoxStyle.size), and a PDF highlight's part on the next page
+// (PdfLocationValue.next).
 export type Format = 'pdf' | 'epub' | 'txt' | 'md' | 'html';
 
 export const COLORS = ['yellow', 'green', 'blue', 'pink', 'purple'] as const;
@@ -24,6 +25,20 @@ export interface PdfLocationValue {
    * such twins into one). Versions that don't know it keep it as written.
    */
   box?: PdfBox;
+  /**
+   * A highlight that runs on to the next page (Marknest): its part there, with that part's own text. `start`,
+   * `end` and the highlight's quote are the part on `page`, so a version that doesn't know `next` finds the
+   * quote where it is and shows that part; it keeps `next` as written.
+   */
+  next?: PdfNextPart;
+}
+
+/** The part of a PDF highlight on the page after its own (Marknest): offsets in that page's text, and its text. */
+export interface PdfNextPart {
+  page: number;
+  start: number;
+  end: number;
+  quote: string;
 }
 
 /** A rectangle on a pdf page, as fractions of the page: `x`/`w` of its width, `y`/`h` of its height. */

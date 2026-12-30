@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/highlightRules.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths, and a PDF highlight's part on the next page (`next`) overlaps, merges and is
+// read again with the rest.
 import { boxOf, parseLocation, pdfLocation, spotOf, withSpot, type Spot } from '../../model/location';
 import { normalizeText } from '../../renderers/pdf/findQuote';
 import type {
@@ -57,17 +58,59 @@ export function planHighlight(items: readonly Annotation[], bookId: string, loca
     const s = rangeSpot(a, location);
     if (s && s.page === sel.page && s.start < sel.end && sel.start < s.end) hits.push({ a, s });
   }
-  if (hits.length === 0) return { kind: 'create' };
-  if (hits.length === 1 && hits[0].s.start <= sel.start && sel.end <= hits[0].s.end) {
+  // Marknest: a selection that runs on to the next page overlaps the highlights there too, and those whose own part
+  // on the next page it overlaps.
+  const next = location.kind === 'pdf' ? location.value.next : undefined;
+  const nextHits: { a: Annotation; s: Spot }[] = [];
+  if (next) {
+    for (const a of items) {
+      if (a.bookId !== bookId) continue;
+      const s = rangeSpot(a, location);
+      const own = s ? nextOf(a) : null;
+      const at = s?.page === next.page ? s : own?.page === next.page ? own : null;
+      if (at && at.start < next.end && next.start < at.end && !hits.some((h) => h.a === a)) nextHits.push({ a, s: at });
+    }
+  }
+  if (hits.length === 0 && nextHits.length === 0) return { kind: 'create' };
+  const covers = (a: Annotation) => {
+    if (!next) return true;
+    const own = nextOf(a);
+    return !!own && own.page === next.page && own.start <= next.start && next.end <= own.end;
+  };
+  if (hits.length === 1 && nextHits.length === 0 && hits[0].s.start <= sel.start && sel.end <= hits[0].s.end && covers(hits[0].a)) {
     return { kind: 'update', target: hits[0].a };
   }
   const start = Math.min(sel.start, ...hits.map((h) => h.s.start));
   const end = Math.max(sel.end, ...hits.map((h) => h.s.end));
+  // The union's part on the next page: the selection's, the next page's highlights it overlaps, and the overlapped
+  // highlights' own parts there. Its text is read again with the rest (applyHighlight).
+  const nextPage = next?.page ?? hits.map((h) => nextOf(h.a)).find((n) => n)?.page;
+  const parts = [
+    ...(next ? [next] : []),
+    ...nextHits.map((h) => h.s),
+    ...hits.map((h) => nextOf(h.a)).filter((n): n is Spot => !!n && n.page === nextPage),
+  ].filter((n) => n.page === nextPage);
+  const spot = withSpot(location, { page: sel.page, start, end });
+  const union =
+    spot.kind === 'pdf' && nextPage !== undefined && parts.length
+      ? pdfLocation({
+          ...spot.value,
+          next: { page: nextPage, start: Math.min(...parts.map((n) => n.start)), end: Math.max(...parts.map((n) => n.end)), quote: next?.quote ?? '' },
+        })
+      : spot;
   return {
     kind: 'merge',
-    overlapped: hits.map((h) => h.a).sort(byAge),
-    location: withSpot(location, { page: sel.page, start, end }),
+    overlapped: [...hits, ...nextHits].map((h) => h.a).sort(byAge),
+    location: union,
   };
+}
+
+/** Marknest: a PDF highlight's part on the next page as a spot; null without one (or for one not anchored). */
+function nextOf(a: Annotation): Spot | null {
+  if (a.unanchored) return null;
+  const loc = parseLocation(a.location);
+  const n = loc?.kind === 'pdf' ? loc.value.next : undefined;
+  return n ? { page: n.page, start: n.start, end: n.end } : null;
 }
 
 const paragraphs = (n: string) => n.split(/\n[ \t]*\n/).map((p) => p.trim()).filter(Boolean);
@@ -174,6 +217,13 @@ export async function applyHighlight(
 
   const [survivor, ...others] = plan.overlapped;
   const quote = await ops.quoteAt(plan.location).catch(() => null);
+  // Marknest: the part on the next page is read again too; when it can't be, the union stops at its own page.
+  const nextPart = plan.location.kind === 'pdf' ? plan.location.value.next : undefined;
+  if (nextPart && plan.location.kind === 'pdf') {
+    const nextQuote = await ops.quoteAt(pdfLocation({ page: nextPart.page, start: nextPart.start, end: nextPart.end })).catch(() => null);
+    const { next: _next, ...own } = plan.location.value;
+    plan.location = pdfLocation(nextQuote?.trim() ? { ...own, next: { ...nextPart, quote: nextQuote } } : own);
+  }
   if (!quote?.trim()) {
     // The union can't be read as one quote: the overlapped highlights take the colour (the oldest the note)
     // and nothing new is made, which would stack again. A thought hangs off the oldest.

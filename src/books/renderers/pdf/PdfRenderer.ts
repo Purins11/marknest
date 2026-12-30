@@ -2,14 +2,14 @@
 // at commit 51f9634: src/renderers/pdf/PdfRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, and a box's picture for Copy image (boxPicture); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); elements are made with createEl and createDiv; a clicked text box fits in what the scroller shows of the page; a selection keeps out of a page's running head and
-// foot (pageMargins.ts).
+// foot (pageMargins.ts); a selection that runs on to the next page is one highlight on both (PdfLocationValue.next).
 import { asElement } from '../../../lib/dom';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask, TextLayer } from 'pdfjs-dist';
 import { pdfjs, pdfjsDocOptions } from './pdfjsProvider';
 import { drawBox } from '../../boxImages/render';
 import { boxOf, isPdfPoint, pdfLocation, pdfPoint, serializeLocation, spotOf } from '../../model/location';
 import { watchTouchSelection } from '../../lib/touchSelection';
-import type { Location, OutlineEntry, PdfBox, PdfLocationValue } from '../../model/types';
+import type { Location, OutlineEntry, PdfBox, PdfLocationValue, PdfNextPart } from '../../model/types';
 import { Emitter } from '../emitter';
 import { bindPinch, type PinchControl } from '../pinch';
 import type {
@@ -52,7 +52,7 @@ import {
 import { lineAtOffset, measureLines, measureRuns, nearestLine, type LineBox } from './lines';
 import { normalizeOutline } from './pdfOutline';
 import { searchPages, wrapOrder } from './search';
-import { indexText, joinTextItems, offsetsToRange, rangeToPageOffsets } from './textOffsets';
+import { indexText, joinTextItems, offsetsToRange, pointToOffset, rangeToPageOffsets } from './textOffsets';
 import { marginLines, NEAR_PAGES, runningLines, withoutRunning, type MarginLine, type PlacedItem } from './pageMargins';
 import { clampZoom, percentOf, scaleFor } from './zoom';
 
@@ -1184,10 +1184,16 @@ export class PdfRenderer implements RendererAdapter {
     const runs = this.pageRuns(ps, pageRect);
     const boxes: { a: PaintableAnnotation; box: PdfBox }[] = [];
     for (const a of this.annotations) {
-      if (a.location.kind !== 'pdf' || a.location.value.page !== ps.page) continue;
+      if (a.location.kind !== 'pdf') continue;
+      // Marknest: a highlight that runs on to this page from the one before has its part here, shown while that
+      // part's text is still where it was.
+      const next = a.location.value.next;
+      const onNext = next?.page === ps.page && next.page !== a.location.value.page;
+      if (a.location.value.page !== ps.page && !onNext) continue;
+      if (onNext && next && (a.unanchored || !quoteMatches(this.textCache.get(ps.page) ?? '', next.start, next.end, next.quote))) continue;
       // A box is placed by its own rectangle, never by its text, so an unanchored mark (another version's
       // quote check) doesn't hide it.
-      const box = boxOf(a.location);
+      const box = onNext ? null : boxOf(a.location);
       if (box) {
         boxes.push({ a, box });
         continue;
@@ -1196,7 +1202,7 @@ export class PdfRenderer implements RendererAdapter {
       const state = { hover: a.id === this.hoverId, active: a.id === this.activeId, fresh: !!a.fresh };
       // One box per line (per column on a two-column line), bottoms level: the band neither breaks at every
       // font run nor doubles where a span's box and its text's box overlap. Hover and clicks test the same boxes.
-      const rects = this.rectsFor(ps, a.location.value).map((r) => ({
+      const rects = this.rectsFor(ps, onNext && next ? { page: next.page, start: next.start, end: next.end } : a.location.value).map((r) => ({
         left: r.left - pageRect.left,
         top: r.top - pageRect.top,
         right: r.right - pageRect.left,
@@ -1425,11 +1431,39 @@ export class PdfRenderer implements RendererAdapter {
     const running = text !== undefined ? runningLines(res.page, this.marginCache) : [];
     if (!running.length) this.readMarginsNear(res.page);
     const body = text !== undefined ? withoutRunning(res, text, running) : res;
+    const quote = text !== undefined && body !== res ? text.slice(body.start, body.end) : res.quote;
+    // Marknest: one that runs on to the next page has its part there too, from that page's start (past its head)
+    // to where the selection ends, or that page's end: a highlight takes two pages at most.
+    const next = this.nextPart(range, res.page);
     return {
-      location: pdfLocation({ page: res.page, start: body.start, end: body.end }),
-      quote: text !== undefined && body !== res ? text.slice(body.start, body.end) : res.quote,
+      location: pdfLocation({ page: res.page, start: body.start, end: body.end, ...(next ? { next } : {}) }),
+      quote,
       rect: range.getBoundingClientRect(),
     };
+  }
+
+  /** Marknest: the part on page `page + 1` of a selection that starts on `page` and ends past it; null if none. */
+  private nextPart(range: Range, page: number): PdfNextPart | null {
+    const ps = this.pages[page];
+    if (!ps?.ready || ps.page !== page + 1) return null;
+    const startEl = this.pages[page - 1]?.textLayer;
+    if (!startEl || startEl.contains(range.endContainer)) return null;
+    const text = this.textCache.get(ps.page) ?? indexText(ps.textLayer).text;
+    let end = text.length;
+    if (ps.textLayer.contains(range.endContainer)) end = pointToOffset(ps.textLayer, range.endContainer, range.endOffset) ?? 0;
+    else if (ps.el.compareDocumentPosition(range.endContainer) & Node.DOCUMENT_POSITION_PRECEDING) return null;
+    else if (!(ps.el.compareDocumentPosition(range.endContainer) & Node.DOCUMENT_POSITION_FOLLOWING)) end = 0;
+    if (end <= 0) return null;
+    const running = runningLines(ps.page, this.marginCache);
+    if (!running.length) this.readMarginsNear(ps.page);
+    const part = withoutRunning({ start: 0, end }, text, running);
+    // Its own head chosen on its own is no part of the sentence: the next page's part starts after it.
+    const head = running.find((r) => r.start <= part.start && part.end <= r.end);
+    if (head) return null;
+    let { start } = part;
+    while (start < part.end && !text[start].trim()) start++;
+    const quote = text.slice(start, part.end);
+    return quote.trim() ? { page: ps.page, start, end: part.end, quote } : null;
   }
 
   private emitSelection(): void {
