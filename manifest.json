@@ -1,7 +1,7 @@
 {
   "id": "marknest",
   "name": "Marknest",
-  "version": "0.2.0-beta.5",
+  "version": "1.0.0",
   "minAppVersion": "1.15.0",
   "description": "Highlight and annotate your Markdown notes, with everything kept inside the note.",
   "author": "Purins11",
