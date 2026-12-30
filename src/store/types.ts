@@ -22,12 +22,34 @@ export interface StoredRecord {
  * Nothing in the note's own text points to it, so the note reads the same without Marknest.
  */
 export interface Part {
+  /** Empty only for a part of formulas alone (then `math` has them). */
   quote: string;
   before: string;
   after: string;
   /** Only when the same words with the same context are in the note more than once: which of them (from 0). */
   n?: number;
+  /**
+   * Only when it takes in formulas: each one's place in the quote and its source. The quote and context leave
+   * formulas out, as they always have, so a version without this reads the part as it always did.
+   */
+  math?: PartMath[];
 }
+
+/** A formula in a part: it sits right before quote[at] (quote.length: at the end); its source, as typed. */
+export interface PartMath {
+  at: number;
+  tex: string;
+  /** A `$$…$$` one. */
+  display?: true;
+  /** Spaces were typed on that side of it (the quote keeps one, or none at its edge): copied back. */
+  space?: 'before' | 'after' | 'both';
+}
+
+const isPartMath = (m: unknown, length: number): m is PartMath => {
+  const o = m as PartMath | null;
+  return !!o && typeof o === 'object' && Number.isInteger(o.at) && o.at >= 0 && o.at <= length && typeof o.tex === 'string' &&
+    (o.display === undefined || o.display === true) && (o.space === undefined || ['before', 'after', 'both'].includes(o.space));
+};
 
 export interface Highlight extends StoredRecord {
   type: 'highlight';
@@ -42,8 +64,11 @@ export interface Highlight extends StoredRecord {
 
 const isPart = (p: unknown): p is Part => {
   const o = p as Part | null;
-  return !!o && typeof o === 'object' && typeof o.quote === 'string' && o.quote.length > 0 && typeof o.before === 'string' && typeof o.after === 'string' &&
-    (o.n === undefined || (Number.isInteger(o.n) && o.n >= 0));
+  if (!o || typeof o !== 'object' || typeof o.quote !== 'string' || typeof o.before !== 'string' || typeof o.after !== 'string') return false;
+  if (o.n !== undefined && !(Number.isInteger(o.n) && o.n >= 0)) return false;
+  if (o.math !== undefined && !(Array.isArray(o.math) && o.math.every((m) => isPartMath(m, o.quote.length)))) return false;
+  // Words, or formulas alone.
+  return o.quote.length > 0 || (o.math?.length ?? 0) > 0;
 };
 
 /** The record as a highlight that can be shown, or null (deleted, another type, or malformed). */

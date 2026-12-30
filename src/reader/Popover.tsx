@@ -4,6 +4,7 @@ import { asElement } from '../lib/dom';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { coarsePointer, FLOAT_INSET, fixedOrigin, floatBounds, placeOver, TOUCH_HANDLE_GAP } from '../lib/floating';
 import { isEditable, modChord, modHint, shortcutKey } from '../lib/keys';
+import { MathText } from '../lib/MathText';
 import { COLORS, type Color } from '../store/types';
 
 export type PopoverMode = { kind: 'new' } | { kind: 'existing'; color: Color; note: string | null };
@@ -189,7 +190,9 @@ export function Popover({ rect, mode, root, onColor, onNote, onThought, onTransl
           )}
         </div>
       )}
-      {!editing && existing?.note && <p className="mn-popover-note">{existing.note}</p>}
+      {!editing && existing?.note && <p className="mn-popover-note">
+          <MathText text={existing.note} />
+        </p>}
     </div>
   );
 }

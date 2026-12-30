@@ -1,8 +1,8 @@
 import { asNode, asElement } from '../lib/dom';
 import { useEffect, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { findHighlight, findPart, partIn, planHighlight, unionSpots } from '../anchor/anchor';
-import { readBlock, rangeSpots, textRects, type BlockText, type Spot } from '../anchor/text';
+import { findHighlight, findPart, partIn, partText, placeOf, planHighlight, unionSpots } from '../anchor/anchor';
+import { readBlock, rangeSpots, spotRects, textRects, type BlockText, type Spot } from '../anchor/text';
 import { isEditable, modChord, modHint } from '../lib/keys';
 import { watchTouchSelection } from '../lib/touchSelection';
 import { useUndoToast } from '../lib/useUndoToast';
@@ -82,6 +82,12 @@ export function noteBlocks(sizer: Element, sections?: readonly Element[] | null,
 }
 
 const nowIso = () => new Date().toISOString();
+
+/** A thought on a highlight: its id, and its place (its first words) when it has words. */
+function onHighlight(h: Highlight): { on: string; at?: Thought['at'] } {
+  const at = placeOf(h);
+  return at ? { on: h.id, at } : { on: h.id };
+}
 
 /**
  * One reading view showing one note: paints the note's highlights over its text, opens the selection menu
@@ -356,7 +362,7 @@ export class ReadingSession {
       let i = 0;
       for (const s of spots) {
         if (!blocks[s.block].el.isConnected) continue; // off screen: not in the page now
-        for (const r of textRects(blocks[s.block], s.start, s.end)) {
+        for (const r of spotRects(blocks[s.block], s)) {
           const key = `${h.id}:${i}`;
           seen.add(key);
           let d = this.els.get(key);
@@ -742,7 +748,11 @@ export class ReadingSession {
     const dropped = new Set(plan.drop.map((d) => d.id));
     const moved = this.thoughts()
       .filter((t) => t.on && dropped.has(t.on))
-      .map((t): Thought => ({ ...t, on: h.id, at: h.parts[0], updatedAt: now }));
+      .map((t): Thought => {
+        const moved: Thought = { ...t, ...onHighlight(h), updatedAt: now };
+        if (!placeOf(h)) delete moved.at; // its old place was the dropped highlight's
+        return moved;
+      });
     this.put(h, ...plan.drop.map((d) => ({ id: d.id, type: 'highlight', deleted: true as const, updatedAt: now })), ...moved);
     return { h, kind: 'merged' };
   }
@@ -783,7 +793,7 @@ export class ReadingSession {
     } else made = this.fromSelection(p.range, {});
     this.closePopover(true);
     if (!made) return;
-    const t = this.newThought({ on: made.h.id, at: made.h.parts[0] });
+    const t = this.newThought(onHighlight(made.h));
     this.host?.openThought(this.path, t.id, made.kind === 'created' ? { thoughtId: t.id, highlight: made.h } : { thoughtId: t.id });
   }
 
@@ -844,7 +854,7 @@ export class ReadingSession {
   translate(): void {
     const p = this.state.popover;
     if (!p || !this.host?.translator) return;
-    const text = p.kind === 'new' ? p.range.toString() : (this.painted.get(p.id)?.h.parts.map((x) => x.quote).join('\n') ?? '');
+    const text = p.kind === 'new' ? this.selectionText(p.range) : (this.painted.get(p.id)?.h.parts.map(partText).join('\n') ?? '');
     if (!text.trim()) return;
     const card: CardState = { rect: p.rect, text, range: p.kind === 'new' ? p.range.cloneRange() : null, id: p.kind === 'existing' ? p.id : null, seq: ++this.cardSeq };
     this.closePopover(true);
@@ -874,7 +884,7 @@ export class ReadingSession {
     } else if (c.range) made = this.fromSelection(c.range, {});
     this.setUi({ ...this.state, card: null });
     if (!made) return;
-    const t = this.newThought({ on: made.h.id, at: made.h.parts[0], body: translation, source: 'translation' });
+    const t = this.newThought({ ...onHighlight(made.h), body: translation, source: 'translation' });
     this.host?.openThought(this.path, t.id, made.kind === 'created' ? { thoughtId: t.id, highlight: made.h } : { thoughtId: t.id });
   }
 
@@ -882,10 +892,23 @@ export class ReadingSession {
     return this.host?.translator ?? null;
   }
 
+  /**
+   * A selection's text as copied and translated: as the page gives it, or, when it takes in formulas, its
+   * parts with each formula as typed (`$…$`), not MathJax's glyphs.
+   */
+  private selectionText(range: Range): string {
+    const sizer = this.sizer();
+    if (!sizer) return range.toString();
+    const blocks = this.blocks(sizer);
+    const spots = rangeSpots(range, blocks);
+    if (!spots.some((s) => s.math?.length)) return range.toString();
+    return spots.map((s) => partText(partIn(blocks, s))).join('\n');
+  }
+
   copy(): void {
     const p = this.state.popover;
     if (!p) return;
-    const text = p.kind === 'new' ? p.range.toString() : (this.painted.get(p.id)?.h.parts.map((x) => x.quote).join('\n') ?? '');
+    const text = p.kind === 'new' ? this.selectionText(p.range) : (this.painted.get(p.id)?.h.parts.map(partText).join('\n') ?? '');
     if (text) void navigator.clipboard?.writeText(text);
     this.closePopover(true);
   }

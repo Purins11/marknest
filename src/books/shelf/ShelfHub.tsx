@@ -2,8 +2,9 @@
 // at commit 51f9634: obsidian/src/shelf/ShelfHub.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths; an entry is marked done with its book (the marks are kept a book a file,
-// inboxMarks.ts).
+// inboxMarks.ts); a Note's formulas are drawn (lib/MathText.tsx).
 import { useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
+import { MathText } from '../../lib/MathText';
 import { ThoughtEditor } from '../features/notebook/ThoughtEditor';
 import { LinkSuggestContext, type LinkSuggestSource } from '../features/notebook/linkSuggest';
 import { COLORS, type Color, type Location } from '../model/types';
@@ -372,7 +373,7 @@ function HubDetail({
       )}
       {n.note && (
         <p className="hub-note">
-          <span className="shelf-note-label">Note</span> {n.note}
+          <span className="shelf-note-label">Note</span> <MathText text={n.note} />
         </p>
       )}
 

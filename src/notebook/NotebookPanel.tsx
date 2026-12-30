@@ -3,6 +3,8 @@
 import { asNode, asElement } from '../lib/dom';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isEditable, modChord, modHint } from '../lib/keys';
+import { quotePieces, partText } from '../anchor/anchor';
+import { MathParts, MathText } from '../lib/MathText';
 import { useUndoToast } from '../lib/useUndoToast';
 import { isTranslation, type Highlight, type Thought } from '../store/types';
 import { entryCount, type Entry, type Group } from './model';
@@ -192,7 +194,8 @@ function HighlightEntry({
 }) {
   const { h, placed } = entry;
   const { ref, pulse } = useFocusScroll(focus, focusSeq);
-  const quote = h.parts.map((p) => p.quote).join(' … ');
+  // Its words, its formulas drawn.
+  const quote = <MathParts parts={quotePieces(h.parts, ' … ')} />;
   return (
     <li ref={ref} className={cx('mn-nb-entry mn-nb-highlight', `mn-nb-color-${h.color}`, pulse && 'is-pulse')}>
       {placed ? (
@@ -202,7 +205,9 @@ function HighlightEntry({
       ) : (
         <div className="mn-nb-quote">{quote}</div>
       )}
-      {h.note?.trim() && <p className="mn-nb-note">{h.note}</p>}
+      {h.note?.trim() && <p className="mn-nb-note">
+          <MathText text={h.note} />
+        </p>}
       <EntryMenu
         label={h.note?.trim() ? 'Actions for this note' : 'Actions for this highlight'}
         items={[{ label: 'Delete Highlight', danger: true, onSelect: () => onUndoable({ label: 'Highlight deleted', undo: actions.deleteHighlight(h) }) }]}
@@ -231,7 +236,7 @@ function ThoughtEntry({
   const { t, anchor, placed } = entry;
   const { ref, pulse } = useFocusScroll(focus, focusSeq);
   // A thought on a paragraph (or on a highlight deleted since) says where it is: its opening words.
-  const where = !anchor && t.at ? `“${t.at.quote}${t.at.after ? '…' : ''}”` : null;
+  const where = !anchor && t.at ? `“${partText(t.at)}${t.at.after ? '…' : ''}”` : null;
   // A saved translation is called one, as in Readside, and its text is quieter than the reader's own.
   const word = isTranslation(t) ? 'Translation' : 'Thought';
   return (

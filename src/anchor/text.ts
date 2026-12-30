@@ -3,20 +3,19 @@
  * blocks (a paragraph, a list, a heading, a quote…), each its own element. Marknest anchors a highlight in
  * the text of a block: what a reader sees, with whitespace runs read as one space, so the same note gives
  * the same text on every device and theme. Parts of a block that aren't the note's own reading text (an
- * embedded note, a code block's copy button, rendered math) are left out, when highlighting and when
- * painting alike.
+ * embedded note, a code block's copy button, rendered math) are left out of that text, when highlighting
+ * and when painting alike. A formula is kept apart instead: where it sits in the text and its source, so a
+ * highlight can take it in (painted with the words around it) without the text changing.
  */
 
-/** Inside these, text is not the block's own: never highlighted, never counted. */
-export const EXCLUDE = [
+/** Inside these, text is not the block's own and nothing is highlighted. */
+const NOT_OWN = [
   '.internal-embed',
   '.markdown-embed',
   '.copy-code-button',
   '.frontmatter',
   '.metadata-container',
   '.footnote-backref',
-  '.math',
-  'mjx-container',
   '.collapse-indicator',
   '.callout-fold',
   'button',
@@ -26,7 +25,26 @@ export const EXCLUDE = [
   'style',
   'script',
   '.mn-ignore',
-].join(', ');
+];
+const NOT_OWN_SEL = NOT_OWN.join(', ');
+
+/** Inside these, text is not the block's own: never counted (a formula's drawing is one; see Formula). */
+export const EXCLUDE = [...NOT_OWN, '.math', 'mjx-container'].join(', ');
+
+/** A formula drawn in a block: no part of its text, it sits between two of its characters. */
+export interface Formula {
+  el: Element;
+  /** Where it sits in `text`: right before text[at] (text.length: at the end). */
+  at: number;
+  /** Where it sits in `raw`. */
+  rawAt: number;
+  /** Its source, as typed between the dollars ('' when it can't be read). */
+  tex: string;
+  /** A `$$…$$` one. */
+  display: boolean;
+  /** Spaces were typed right before / after it (the text keeps one space, or none at the block's edge). */
+  space: { before: boolean; after: boolean };
+}
 
 export interface BlockText {
   el: Element;
@@ -41,6 +59,8 @@ export interface BlockText {
   toRaw: number[];
   /** raw index → text index (raw.length + 1 entries; skipped whitespace maps to the next character). */
   toText: number[];
+  /** Its formulas, in reading order. */
+  maths: Formula[];
 }
 
 const WS = /\s/;
@@ -85,7 +105,46 @@ export function readBlock(el: Element): BlockText {
   }
   for (let i = 0; i <= raw.length; i++) if (toText[i] === undefined || toText[i] > text.length) toText[i] = text.length;
   toRaw.push(lastEnd);
-  return { el, nodes, starts, raw, text, toRaw, toText };
+  const maths: Formula[] = [];
+  for (const f of Array.from(el.querySelectorAll('.math'))) {
+    const outer = f.parentElement?.closest('.math');
+    if (outer && el.contains(outer)) continue; // one inside another is the other's
+    const other = f.parentElement?.closest(NOT_OWN_SEL);
+    if (other && el.contains(other)) continue; // in an embedded note, say: not this block's
+    const rawAt = rawBefore(nodes, starts, f);
+    maths.push({
+      el: f,
+      at: toText[rawAt],
+      rawAt,
+      tex: texOf(f),
+      display: f.classList.contains('math-block') || !!f.querySelector('mjx-container[display="true"]'),
+      space: { before: rawAt > 0 && WS.test(raw[rawAt - 1]), after: rawAt < raw.length && WS.test(raw[rawAt]) },
+    });
+  }
+  return { el, nodes, starts, raw, text, toRaw, toText, maths };
+}
+
+/** How much of the block's raw text comes before `el` (its nodes are in reading order). */
+function rawBefore(nodes: readonly Text[], starts: readonly number[], el: Element): number {
+  let lo = 0;
+  let hi = nodes.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (el.compareDocumentPosition(nodes[mid]) & 2 /* Node.DOCUMENT_POSITION_PRECEDING */) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo === 0 ? 0 : starts[lo - 1] + nodes[lo - 1].length;
+}
+
+/**
+ * A formula's source: MathJax keeps it on its drawing (`data-latex`); one not drawn yet holds it as its
+ * text. A drawing without it gives '' (its text is MathJax's glyphs, not the source).
+ */
+function texOf(f: Element): string {
+  const latex = f.querySelector('mjx-math[data-latex]')?.getAttribute('data-latex');
+  if (latex !== null && latex !== undefined) return latex.trim();
+  if (f.querySelector('mjx-container')) return '';
+  return (f.textContent ?? '').trim();
 }
 
 /** The raw offset of a DOM point (a range boundary) in the block: text before it, own text only. */
@@ -130,14 +189,20 @@ export function textRange(b: BlockText, start: number, end: number): Range | nul
   return r;
 }
 
-/** A span of one block's text (text offsets). */
+/** A span of one block's text (text offsets), and the formulas it takes in (indexes in `maths`). */
 export interface Spot {
   block: number;
   start: number;
   end: number;
+  /** Only when it takes in formulas; a spot of formulas alone has start === end. */
+  math?: number[];
 }
 
-/** What of `range` falls in each block, as spots (trimmed of spaces; empty ones left out). */
+/**
+ * What of `range` falls in each block, as spots (trimmed of spaces; empty ones left out). A formula the
+ * range takes in any of goes in whole, with the text up to it, whether the range starts, ends or lies in
+ * it; a range in formulas alone is a spot of those formulas.
+ */
 export function rangeSpots(range: Range, blocks: readonly BlockText[]): Spot[] {
   const out: Spot[] = [];
   blocks.forEach((b, block) => {
@@ -148,9 +213,23 @@ export function rangeSpots(range: Range, blocks: readonly BlockText[]): Spot[] {
     let end = b.toText[Math.max(0, Math.min(endRaw, b.raw.length))];
     while (start < end && b.text[start] === ' ') start++;
     while (end > start && b.text[end - 1] === ' ') end--;
-    if (start < end) out.push({ block, start, end });
+    const math = b.maths.flatMap((f, i) => (takesIn(range, f.el) ? [i] : []));
+    if (math.length) {
+      start = Math.min(start, b.maths[math[0]].at);
+      end = Math.max(end, b.maths[math[math.length - 1]].at);
+      out.push({ block, start, end, math });
+    } else if (start < end) out.push({ block, start, end });
   });
   return out;
+}
+
+/** The range holds some of the element: it ends after the element starts and starts before it ends. */
+function takesIn(range: Range, el: Element): boolean {
+  if (!range.intersectsNode(el)) return false;
+  const r = el.ownerDocument.createRange();
+  r.selectNodeContents(el);
+  // 1: START_TO_END (the range's end against the element's start); 3: END_TO_START (its start against the end).
+  return range.compareBoundaryPoints(1, r) > 0 && range.compareBoundaryPoints(3, r) < 0;
 }
 
 /**
@@ -174,6 +253,42 @@ export function textRects(b: BlockText, start: number, end: number): DOMRect[] {
     for (const rect of Array.from(r.getClientRects())) if (rect.width > 0.5 && rect.height > 0.5) rects.push(rect);
   });
   return mergeLines(rects);
+}
+
+/**
+ * The boxes a spot takes on screen: its text's, and each of its formulas' as wide as the formula and as high
+ * as the text of its line, so a highlight runs through a formula in one band, its line level with the text's
+ * (however tall the formula is). A formula with no text on its line keeps its own height.
+ */
+export function spotRects(b: BlockText, s: Spot): DOMRect[] {
+  const rects = textRects(b, s.start, s.end);
+  if (!s.math?.length) return rects;
+  for (const i of s.math) {
+    const f = b.maths[i];
+    if (!f) continue;
+    const box = (f.el.querySelector('mjx-container') ?? f.el).getBoundingClientRect();
+    if (!(box.width > 0.5 && box.height > 0.5)) continue;
+    const line = lineAt(b, f.rawAt, box);
+    rects.push(line ? new DOMRect(box.left, line.top, box.width, line.height) : new DOMRect(box.left, box.top, box.width, box.height));
+  }
+  return mergeLines(rects);
+}
+
+/** The box of a character next to raw offset `at` on the same line as `box` (the one before, else after). */
+function lineAt(b: BlockText, at: number, box: DOMRect): DOMRect | null {
+  const doc = b.el.ownerDocument;
+  for (const i of [at - 1, at, at - 2, at + 1]) {
+    if (i < 0 || i >= b.raw.length) continue;
+    const k = b.starts.findIndex((s, j) => i >= s && i < s + b.nodes[j].length);
+    if (k < 0) continue;
+    const r = doc.createRange();
+    r.setStart(b.nodes[k], i - b.starts[k]);
+    r.setEnd(b.nodes[k], i - b.starts[k] + 1);
+    // On its line: the character's middle is within the formula's height.
+    const rect = Array.from(r.getClientRects()).find((x) => x.height > 0.5 && box.top <= x.top + x.height / 2 && x.top + x.height / 2 <= box.bottom);
+    if (rect) return rect;
+  }
+  return null;
 }
 
 /** Boxes on one line that touch or overlap, joined; in reading order. */

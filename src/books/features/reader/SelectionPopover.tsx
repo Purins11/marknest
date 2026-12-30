@@ -1,8 +1,10 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/SelectionPopover.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, a box's Copy image (its text's copy then called Copy text), and Copy quote with link under …; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+// Changed for Marknest: import paths, a box's Copy image (its text's copy then called Copy text), and Copy quote with link under …; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); a Note's
+// formulas are drawn (lib/MathText.tsx).
 import { asElement } from '../../../lib/dom';
+import { MathText } from '../../../lib/MathText';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { coarsePointer, FLOAT_INSET, fixedOrigin, floatBounds, placeOver, TOUCH_HANDLE_GAP } from '../../lib/floating';
 import { ariaKeys, inPageArea, isEditable, keyText, modKey, shortcutKey } from '../../lib/keys';
@@ -247,7 +249,9 @@ export function SelectionPopover({ rect, mode, onColor, onNote, onThought, onTra
           ))}
         </div>
       )}
-      {!editing && existing?.note && <p className="popover-note">{existing.note}</p>}
+      {!editing && existing?.note && <p className="popover-note">
+          <MathText text={existing.note} />
+        </p>}
     </div>
   );
 }

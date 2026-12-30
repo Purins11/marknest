@@ -65,7 +65,7 @@ describe('ReadingSession in a reading view', () => {
     document.body.replaceChildren();
   });
 
-  async function setup(phone = false) {
+  async function setup(phone = false, body?: string) {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'Date'] });
     vi.setSystemTime(new Date('2026-12-26T12:00:00Z'));
     const files: Record<string, string> = { 'walk.md': ARTICLE };
@@ -80,8 +80,8 @@ describe('ReadingSession in a reading view', () => {
     const leaf = document.createElement('div');
     leaf.innerHTML = `<div class="markdown-reading-view"><div class="markdown-preview-view"><div class="markdown-preview-sizer">
       <div class="mod-header"></div>
-      <div class="el-p"><p>The river was low that morning, and the stones showed their backs to the sky.</p></div>
-      <div class="el-p"><p>We walked along the bank. The heron did not move.</p></div>
+      ${body ?? `<div class="el-p"><p>The river was low that morning, and the stones showed their backs to the sky.</p></div>
+      <div class="el-p"><p>We walked along the bank. The heron did not move.</p></div>`}
       <div class="mod-footer"></div></div></div></div>`;
     document.body.appendChild(leaf);
     const readingEl = leaf.querySelector<HTMLElement>('.markdown-reading-view')!;
@@ -208,6 +208,71 @@ describe('ReadingSession in a reading view', () => {
     const live = t.saved().map(asHighlight).filter(Boolean);
     expect(live).toHaveLength(1);
     expect(live[0]).toMatchObject({ color: 'blue', parts: [{ quote: 'river was low that morning' }] });
+  });
+
+  describe('a paragraph with a formula in it', () => {
+    const formula = (tex: string) =>
+      `<span class="math math-inline is-loaded"><mjx-container class="MathJax" jax="CHTML"><mjx-math data-latex="${tex}"><mjx-c>N</mjx-c></mjx-math></mjx-container></span>`;
+    const body = `<div class="el-p"><p>The river was low that morning, and each ${formula('N_j')} stone showed its back to the sky.</p></div>`;
+    const select = async (t: Awaited<ReturnType<typeof setup>>, to: Node, toOffset: number) => {
+      const r = document.createRange();
+      const first = t.leaf.querySelector('.el-p p')!.firstChild as Text;
+      r.setStart(first, first.data.indexOf('each'));
+      r.setEnd(to, toOffset);
+      const sel = document.getSelection()!;
+      sel.removeAllRanges();
+      sel.addRange(r);
+      await act(async () => {
+        fireEvent.mouseUp(t.readingEl, { button: 0 });
+        await vi.advanceTimersByTimeAsync(1);
+      });
+    };
+    const after = (t: Awaited<ReturnType<typeof setup>>) => t.leaf.querySelector('.el-p p')!.lastChild as Text;
+
+    it('one highlight runs through it: saved with the formula kept apart, painted over it, copied as typed', async () => {
+      const t = await setup(false, body);
+      const writeText = vi.fn(async () => {});
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      await select(t, after(t), ' stone'.length);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Copy/ }));
+      });
+      // A new selection is copied with its formula as typed, not MathJax's glyphs.
+      expect(writeText).toHaveBeenLastCalledWith('each $N_j$ stone');
+      await select(t, after(t), ' stone'.length);
+      const container = t.leaf.querySelector('mjx-container')!;
+      container.getBoundingClientRect = () => new DOMRect(70, 13, 20, 30);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Highlight green (2)' }));
+      });
+      await t.settle();
+      const [h] = t.saved().map(asHighlight);
+      expect(h!.parts).toEqual([{ quote: 'each stone', before: expect.stringContaining('that morning, and '), after: ' showed its back to the sky.', math: [{ at: 5, tex: 'N_j', space: 'both' }] }]);
+      // The text is the note's own, unchanged.
+      expect(t.files['walk.md'].startsWith(ARTICLE)).toBe(true);
+      // The formula (taller than the line) joins the words' box (every text range is one box at 10..70, 20..36 here):
+      // one band, as high as the text.
+      const bands = Array.from(t.leaf.querySelectorAll<HTMLElement>('.mn-layer .mn-hl.mn-hl-green'));
+      expect(bands.some((d) => d.style.width === '80px' && d.style.top.startsWith('20') && d.style.height === '16px')).toBe(true);
+      document.getSelection()!.removeAllRanges();
+      await act(async () => {
+        fireEvent.click(t.readingEl.querySelector('.el-p')!, { clientX: 30, clientY: 25 });
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Copy/ }));
+      });
+      expect(writeText).toHaveBeenLastCalledWith('each $N_j$ stone');
+    });
+
+    it('a selection ending in the formula takes it in; Translate sends it as typed', async () => {
+      const t = await setup(false, body);
+      await select(t, t.leaf.querySelector('mjx-c')!.firstChild!, 1);
+      await act(async () => {
+        fireEvent.keyDown(window, { key: 'l', code: 'KeyL' });
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(t.host.translator.translate).toHaveBeenCalledWith('each $N_j$', null, 'ja', expect.anything());
+    });
   });
 
   it('Copy copies the selected text', async () => {

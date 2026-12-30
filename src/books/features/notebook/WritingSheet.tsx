@@ -1,8 +1,10 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/WritingSheet.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+// Changed for Marknest: import paths; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); a Note's formulas
+// are drawn (lib/MathText.tsx).
 import { asHTMLElement } from '../../../lib/dom';
+import { MathText } from '../../../lib/MathText';
 import type { EditorView } from '@codemirror/view';
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { isImageBox, listedQuote } from '../../lib/boxes';
@@ -134,7 +136,7 @@ export function WritingSheet({ thought, thoughts, annotations, onSave, onSwitch,
               <blockquote className={`hl-rule-${anchor.color}`}>{listedQuote(anchor)}</blockquote>
               {anchor.note && (
                 <figcaption>
-                  <span className="sheet-label">Note</span> {anchor.note}
+                  <span className="sheet-label">Note</span> <MathText text={anchor.note} />
                 </figcaption>
               )}
             </figure>

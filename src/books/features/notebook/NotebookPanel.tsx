@@ -1,9 +1,11 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/notebook/NotebookPanel.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths; the heading says Marknest, a back button where it covers the book (onBack), and a box's Copy image and Copy text.
+// Changed for Marknest: import paths; the heading says Marknest, a back button where it covers the book (onBack), and a box's Copy image and Copy text; a Note's formulas are drawn
+// (lib/MathText.tsx).
 import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { coarsePointer } from '../../lib/floating';
+import { MathText } from '../../../lib/MathText';
 import { boxCaptionOf, isImageBox } from '../../lib/boxes';
 import { isTranslation, labelText, placeAt, thoughtLabel, thoughtWord } from '../../lib/labels';
 import { boxOf, isBlankBox, parseLocation, sameSpot } from '../../model/location';
@@ -241,7 +243,11 @@ function AnnotationEntry({ entry, current, actions }: { entry: AnnotationEntryDa
           {shown}
         </div>
       )}
-      {a.note && <p className="nb-note">{a.note}</p>}
+      {a.note && (
+        <p className="nb-note">
+          <MathText text={a.note} />
+        </p>
+      )}
       <EntryMenu label={location ? `Actions for ${kind} on ${location.label}` : `Actions for unanchored ${kind}`} items={items} />
     </li>
   );

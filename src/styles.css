@@ -886,3 +886,18 @@
 .marknest .cm-content > .cm-callout > .markdown-rendered > .callout[data-callout='mn-thought'] {
   margin: 0.9em 0;
 }
+
+/*
+ * A Note's formulas (lib/MathText.tsx), drawn by Obsidian's MathJax in the Note's own colour and size: inline
+ * ones in the line, a `$$…$$` one on a line of its own, scrolling sideways (not past the edge) when it is wider
+ * than the Note. One that can't be drawn stays as typed.
+ */
+.mn-math mjx-container { color: inherit; }
+.mn-math.is-display.is-drawn {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: normal;
+}
+.mn-math.is-display mjx-container[display='true'] { margin: 0.2em 0 !important; }
