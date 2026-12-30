@@ -3,7 +3,8 @@
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, and a box being written in looks again when its scroller is resized (Obsidian on
 // a phone makes room for the keyboard by shrinking the app; the visual viewport stays as it was), and the box clears
-// its height before measuring (the stylesheet's auto) instead of writing auto; in a popout window its nodes, selection and listeners are that window's (lib/dom.ts).
+// its height before measuring (the stylesheet's auto) instead of writing auto, through Obsidian's setCssStyles; in a popout window its nodes, selection and listeners are
+// that window's (lib/dom.ts).
 import { asNode } from '../../../../lib/dom';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -425,8 +426,8 @@ function TextBoxInput({
     const el = ref.current;
     if (!el) return;
     // Cleared, the stylesheet's auto height lets the box shrink before it is measured again.
-    el.style.height = '';
-    el.style.height = `${el.scrollHeight}px`;
+    el.setCssStyles({ height: '' });
+    el.setCssStyles({ height: `${el.scrollHeight}px` });
     // onResize is the box's keep, which reads refs only.
     onResize?.();
   }, [ref, text]);

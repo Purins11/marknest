@@ -317,8 +317,8 @@ function ThoughtEditor({
     const el = area.current;
     if (!el) return;
     // Cleared, the stylesheet's auto height lets the box shrink before it is measured again.
-    el.style.height = '';
-    el.style.height = `${el.scrollHeight}px`;
+    el.setCssStyles({ height: '' });
+    el.setCssStyles({ height: `${el.scrollHeight}px` });
   }, [text, editing]);
 
   useEffect(() => {

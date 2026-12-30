@@ -1,5 +1,5 @@
 // Marknest's own. What Obsidian adds to the DOM for popout windows (a node's instanceOf, doc and win;
-// activeDocument and activeWindow) and the global createEl, createDiv and createSpan, as the tests' one jsdom window
+// activeDocument and activeWindow; an element's setCssStyles) and the global createEl, createDiv and createSpan, as the tests' one jsdom window
 // has it. A test run without a DOM (bundle.test.ts)
 // gets nothing.
 if (typeof Node !== 'undefined' && !('instanceOf' in Node.prototype)) {
@@ -25,6 +25,15 @@ if (typeof Node !== 'undefined' && !('instanceOf' in Node.prototype)) {
   });
 }
 if (typeof document !== 'undefined') Object.assign(globalThis, { activeDocument: document, activeWindow: window });
+// An element's setCssStyles: its inline styles, set by name.
+if (typeof HTMLElement !== 'undefined' && !('setCssStyles' in HTMLElement.prototype)) {
+  Object.defineProperty(HTMLElement.prototype, 'setCssStyles', {
+    configurable: true,
+    value(this: HTMLElement, styles: Partial<CSSStyleDeclaration>): void {
+      Object.assign(this.style, styles);
+    },
+  });
+}
 
 type ElInfo = { cls?: string | string[]; text?: string; attr?: Record<string, string | number | boolean | null> };
 function makeEl<K extends keyof HTMLElementTagNameMap>(tag: K, o?: ElInfo | string): HTMLElementTagNameMap[K] {

@@ -121,6 +121,7 @@ links keep working after you switch.
 
 ## License
 
-MIT. Parts of Marknest are adapted from Readside, by bilskyi, also under the MIT License: see
-[LICENSE](LICENSE). The bundled libraries and their licenses are listed in
-[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
+MIT: see [LICENSE](LICENSE). Parts of Marknest are adapted from
+[Readside](https://github.com/bilskyi/obsidian-readside), by bilskyi, also under the MIT License; that is the
+second copyright in LICENSE, and each adapted file says so at its top. The bundled libraries and their licenses
+are listed in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
