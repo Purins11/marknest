@@ -5,12 +5,15 @@
 // a phone makes room for the keyboard by shrinking the app; the visual viewport stays as it was), and the box clears
 // its height before measuring (the stylesheet's auto) instead of writing auto, through Obsidian's setCssStyles; in a popout window its nodes, selection and listeners are
 // that window's (lib/dom.ts); a box's text has a size (A− and A+ on its bar, next to the colours), its bar stays inside
-// what its scroller shows; practice mode covers every saved box until it is tapped (lib/practice.ts).
+// what its scroller shows; practice mode covers every saved box until it is tapped (lib/practice.ts); a box's text is laid
+// out at one size whatever the zoom and drawn scaled, and made smaller, for that box, when it doesn't fit (boxFit.ts).
 import { asNode } from '../../../../lib/dom';
 import { answerName, hiddenAnswerName } from '../../../lib/practice';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { movedBox, resizedBox, sameBox, steppedSize, TEXT_BOX_SIZE_NAMES, textParts, type TextBoxPlace } from '../../../lib/textBoxes';
+import { movedBox, resizedBox, sameBox, steppedSize, TEXT_BOX_SCALE, TEXT_BOX_SIZE_NAMES, textParts, type TextBoxPlace } from '../../../lib/textBoxes';
+import { TEXT_LAYOUT_SCALE } from '../../../lib/textFit';
+import { addFitter, askFit, removeFitter, type BoxFitter } from './boxFit';
 import { COLORS, type Color, type Location, type PdfBox, type TextBoxSize, type Thought } from '../../../model/types';
 import type { MathHost } from '../ReaderView';
 import './textBox.css';
@@ -227,6 +230,32 @@ function TextBox({
 
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+
+  // Marknest: its text as shown is fitted to the box (boxFit.ts): when the text, its size or the box changes, when
+  // writing in it ends, when practice mode starts or ends, and when a formula in it is drawn.
+  const flow = useRef<HTMLSpanElement>(null);
+  const fitFor = useRef({ h: shown.h, size });
+  const fitter = useMemo<BoxFitter>(
+    () => ({
+      flow: () => flow.current,
+      box: () => root.current,
+      drawnHeight: () => fitFor.current.h,
+      fontPx: () => 11 * TEXT_BOX_SCALE[fitFor.current.size] * TEXT_LAYOUT_SCALE,
+    }),
+    [],
+  );
+  useLayoutEffect(() => {
+    const doc = root.current?.ownerDocument;
+    if (!doc) return;
+    addFitter(fitter, doc);
+    return () => removeFitter(fitter, doc);
+  }, [fitter]);
+  const inPractice = !!practice;
+  useLayoutEffect(() => {
+    fitFor.current = { h: shown.h, size };
+    if (!editing) askFit(fitter);
+  }, [fitter, body, size, shown.w, shown.h, editing, inPractice]);
+  const refit = () => askFit(fitter);
   // Esc out of writing keeps the keyboard on the box (its button); a click elsewhere goes where it went.
   const button = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
@@ -366,7 +395,7 @@ function TextBox({
   const barBelow = shown.y < 0.06;
   const keepFocus = (e: ReactPointerEvent) => e.preventDefault();
   if (practice && !editing) {
-    return <PracticeBox root={root} style={style} color={color} clear={clear} size={size} body={body} math={math} practice={practice} />;
+    return <PracticeBox root={root} flow={flow} style={style} color={color} clear={clear} size={size} body={body} math={math} practice={practice} onDrawn={refit} />;
   }
   return (
     <div
@@ -393,7 +422,9 @@ function TextBox({
         <TextBoxInput ref={input} initial={body} isNew={isNew} size={size} onResize={keep} />
       ) : (
         <button ref={button} type="button" className="pdf-tb-text" aria-label={`Text box: ${body}`} onClick={onStart}>
-          <BoxText text={body} math={math} />
+          <span ref={flow} className="pdf-tb-flow">
+            <BoxText text={body} math={math} onDrawn={refit} />
+          </span>
         </button>
       )}
       {editing && tools && (
@@ -471,6 +502,7 @@ function TextBox({
  */
 function PracticeBox({
   root,
+  flow,
   style,
   color,
   clear,
@@ -478,8 +510,11 @@ function PracticeBox({
   body,
   math,
   practice,
+  onDrawn,
 }: {
   root: RefObject<HTMLDivElement | null>;
+  /** Its laid-out text, fitted to the box. */
+  flow: RefObject<HTMLSpanElement | null>;
   style: CSSProperties;
   color: Color;
   clear: boolean;
@@ -487,6 +522,7 @@ function PracticeBox({
   body: string;
   math?: MathHost;
   practice: { number: number; revealed: boolean; onToggle: () => void };
+  onDrawn: () => void;
 }) {
   const { number, revealed, onToggle } = practice;
   const name = revealed ? answerName(number) : hiddenAnswerName(number);
@@ -503,8 +539,8 @@ function PracticeBox({
         title={revealed ? `${name} (click to hide)` : `${name} (click to show)`}
         onClick={onToggle}
       >
-        <span className="pdf-tb-answer-text" aria-hidden={revealed ? undefined : true}>
-          <BoxText text={body} math={math} />
+        <span ref={flow} className="pdf-tb-flow pdf-tb-answer-text" aria-hidden={revealed ? undefined : true}>
+          <BoxText text={body} math={math} onDrawn={onDrawn} />
         </span>
         {!revealed && (
           <span className="pdf-tb-number" aria-hidden="true">
@@ -597,9 +633,9 @@ function TextBoxInput({
 
 /**
  * A box's text as shown: as typed, its formulas drawn by the host (each as typed until it is drawn, and for
- * good if it can't be). Without a host it is the text as typed.
+ * good if it can't be). Without a host it is the text as typed. `onDrawn`: a formula was drawn (Marknest).
  */
-function BoxText({ text, math }: { text: string; math?: MathHost }) {
+function BoxText({ text, math, onDrawn }: { text: string; math?: MathHost; onDrawn?: () => void }) {
   const parts = useMemo(() => (math ? textParts(text) : null), [text, math]);
   if (!math || !parts) return <>{text}</>;
   // A drawn `$$…$$` is a line of its own: the line breaks typed around it go with it, so it leaves no empty
@@ -622,7 +658,7 @@ function BoxText({ text, math }: { text: string; math?: MathHost }) {
         if (part.kind === 'math') {
           const before = breakBefore(i) ? '\n' : '';
           const after = breakAfter(i) ? '\n' : '';
-          return <Formula key={`${i}:${part.raw}`} source={part.source} display={part.display} raw={`${before}${part.raw}${after}`} math={math} />;
+          return <Formula key={`${i}:${part.raw}`} source={part.source} display={part.display} raw={`${before}${part.raw}${after}`} math={math} onDrawn={onDrawn} />;
         }
         let shown = part.text;
         if (breakAfter(i - 1)) shown = shown.slice(1);
@@ -634,7 +670,7 @@ function BoxText({ text, math }: { text: string; math?: MathHost }) {
 }
 
 /** A formula: as typed (`raw`) until the host has drawn it, and for good if it can't. */
-function Formula({ source, display, raw, math }: { source: string; display: boolean; raw: string; math: MathHost }) {
+function Formula({ source, display, raw, math, onDrawn }: { source: string; display: boolean; raw: string; math: MathHost; onDrawn?: () => void }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [drawn, setDrawn] = useState<HTMLElement | null>(null);
   useEffect(() => {
@@ -649,7 +685,10 @@ function Formula({ source, display, raw, math }: { source: string; display: bool
   }, [source, display, math]);
   // React keeps no children here once it is drawn: the drawing is the span's only child.
   useLayoutEffect(() => {
-    if (drawn) ref.current?.replaceChildren(drawn);
+    if (!drawn) return;
+    ref.current?.replaceChildren(drawn);
+    // Its box is fitted again: only a new drawing changes what it holds.
+    onDrawn?.();
   }, [drawn]);
   return (
     <span ref={ref} className={`pdf-tb-math${display ? ' is-display' : ''}${drawn ? ' is-drawn' : ''}`}>

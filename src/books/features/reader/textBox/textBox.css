@@ -2,7 +2,7 @@
  * Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
  * at commit 51f9634: src/features/reader/textBox/textBox.css.
  * Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
- * Changed for Marknest: a box's text size (tb-size-*, --tb-size) and its A− and A+ (pdf-tb-size); practice mode.
+ * Changed for Marknest: a box's text size (tb-size-*, --tb-size) and its A− and A+ (pdf-tb-size); practice mode; its text laid out at one size and fitted (.pdf-tb-flow).
  */
 /*
  * Text boxes on PDF pages (fork). The layer covers its page and catches nothing itself; each box is placed
@@ -27,24 +27,50 @@
   color: #2c2c2c;
   /* Thin over the page: the text under it still reads. */
   background: color-mix(in srgb, var(--tb-color) 18%, transparent);
-  border: max(1px, calc(var(--scale-factor, 1) * 1px)) solid color-mix(in srgb, var(--tb-ink) 55%, transparent);
+  --tb-border: max(1px, calc(var(--scale-factor, 1) * 1px));
+  border: var(--tb-border) solid color-mix(in srgb, var(--tb-ink) 55%, transparent);
   border-radius: 0.25em;
 }
 .pdf-tb.is-green { --tb-color: var(--hl-green); --tb-ink: var(--hl-green-ink); }
 .pdf-tb.is-blue { --tb-color: var(--hl-blue); --tb-ink: var(--hl-blue-ink); }
 .pdf-tb.is-pink { --tb-color: var(--hl-pink); --tb-ink: var(--hl-pink-ink); }
 .pdf-tb.is-purple { --tb-color: var(--hl-purple); --tb-ink: var(--hl-purple-ink); }
-/* The shown text: the whole box is its button (a click writes in it). */
+/*
+ * The shown text: the whole box is its button (a click writes in it). Marknest: its text (.pdf-tb-flow) is laid
+ * out at --tb-layout times its size at 100 % (lib/textFit.ts TEXT_LAYOUT_SCALE), whatever the zoom, and drawn
+ * scaled to the page: it breaks into the same lines at any zoom, and is never under a smallest font size (8px on
+ * Android). --tb-fit makes it smaller to fit its box (boxFit.ts), --tb-text-h is its height laid out: the box is
+ * at least that tall, scaled.
+ */
+.pdf-tb { --tb-layout: 2; }
 .pdf-tb-text {
   all: unset;
+  position: relative;
   display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: 100%;
-  padding: 0.25em 0.45em;
+  min-height: calc(var(--tb-text-h, 0px) * var(--scale-factor, 1) / var(--tb-layout));
+  cursor: text;
+}
+.pdf-tb-flow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  box-sizing: border-box;
+  /*
+   * The box's width laid out, less a 1px frame at 100 %: the same at any zoom. Its frame is never under 1px on
+   * screen, so its own width inside it is not.
+   */
+  width: calc((100% + 2 * var(--tb-border)) * var(--tb-layout) / var(--scale-factor, 1) - 2px * var(--tb-layout));
+  /* Its padding stays as it is when its text is made smaller. */
+  padding: calc(11px * var(--tb-layout) * var(--tb-size, 1) * 0.25) calc(11px * var(--tb-layout) * var(--tb-size, 1) * 0.45);
+  font-size: calc(11px * var(--tb-layout) * var(--tb-size, 1) * var(--tb-fit, 1));
+  line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  cursor: text;
+  transform: scale(calc(var(--scale-factor, 1) / var(--tb-layout)));
+  transform-origin: 0 0;
 }
 .pdf-tb-text:focus-visible {
   outline: 2px solid var(--interactive-accent, #378add);
