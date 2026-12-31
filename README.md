@@ -34,6 +34,16 @@ PDF or EPUB.
   page, contents, find, zoom and focus mode. On a PDF page you can also draw a box or put a text box.
   Open a PDF with *Open in Marknest* in its file menu, or turn on *Open PDFs in Marknest*. An EPUB opens in
   Marknest by itself, unless another plugin opens EPUBs.
+- **Cover areas to hide** on a PDF page (the toolbar's *Cover* button, or *Toggle cover drawing*): drag over
+  printed text or a figure to make a blank, as many as you like; press *Cover* again or Esc to stop. On a
+  phone one finger draws while *Cover* is on, and scrolls again when it is off. Out of practice a cover is a
+  faint dashed frame, so the page stays readable; choose one by its number to move, resize or delete it
+  (a deletion can be undone).
+- **Practice mode** on a PDF (the toolbar's *Practice* button, or *Toggle practice mode*): every text box and
+  cover is hidden, numbered in reading order. Tap or click one to see it, again to hide it; *Show all* and
+  *Hide all* are on the small Practice bar. While practising, nothing can be drawn, moved or deleted, and the
+  text under a cover can't be selected or copied, and search doesn't find it. Nothing is saved: practice ends
+  when the book closes. Covers stay out of the notebook, *Highlights & thoughts* and the book notes.
 - **The shelf** (*Open shelf*, or the ribbon's library button): every book with its cover and where you are,
   a search of all highlights and thoughts, and *Highlights & thoughts*: an Inbox of highlights with nothing
   written yet, a few older highlights to read again each day, topics from your `[[links]]` and `#tags`, and
@@ -72,6 +82,10 @@ Obsidian comment:
 - Colours are shown in reading view only.
 - In live preview and source mode, the block is visible at the end of the note.
 - The books are new: expect rough edges, and keep a backup of the book data folder.
+- Practice mode hides text boxes and covers only: a highlight's quote in the notebook still shows the text
+  under a cover. Covers are drawn on PDF pages, not in EPUBs.
+- Covers came in 1.6.0: use it on every device. 1.5.0, with the book open, can drop a cover drawn on another
+  device (opening the book on 1.6.0 brings it back).
 - No offline translation yet.
 
 ## Install
