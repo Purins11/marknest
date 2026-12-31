@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { discardIfEmpty } from '../src/notebook/drafts';
 import { NOTEBOOK_BUTTON, showNotebookCount } from '../src/notebook/headerButton';
 import { notebookGroups, type Placed } from '../src/notebook/model';
 import { NotebookPanel, NEW_THOUGHT_PLACEHOLDER, type NotebookActions } from '../src/notebook/NotebookPanel';
-import { parseNote } from '../src/store/format';
+import { CLOSE, HEADER, parseNote, recordLine } from '../src/store/format';
 import { NoteStore } from '../src/store/noteStore';
 import { asThought, type Highlight, type Thought } from '../src/store/types';
 import { ARTICLE, highlight, ISO } from './sample';
@@ -245,3 +245,73 @@ describe('NotebookPanel', () => {
   });
 });
 
+
+describe('the notebook’s dates (Settings → Show dates)', () => {
+  let tz: string | undefined;
+  beforeAll(() => {
+    tz = process.env.TZ;
+    process.env.TZ = 'Asia/Tokyo';
+  });
+  afterAll(() => {
+    if (tz === undefined) delete process.env.TZ;
+    else process.env.TZ = tz;
+  });
+
+  // Made just after midnight in Tokyo (15:05 UTC the day before).
+  const MADE = '2026-12-29T15:05:00.000Z';
+  const acts: NotebookActions = {
+    navigate: vi.fn(), setBody: vi.fn(), done: vi.fn(() => null), deleteThought: vi.fn(() => vi.fn()), deleteHighlight: vi.fn(() => vi.fn()),
+    addGeneral: vi.fn(), renderMarkdown: (el, md) => { el.textContent = md; },
+  };
+  function show(records: { highlights: Highlight[]; thoughts: Thought[] }, opts: { dates?: boolean; phone?: boolean } = {}) {
+    const groups = notebookGroups({ ...records, place: null, sections: [] });
+    return render(<NotebookPanel title="walk" groups={groups} placesKnown={false} focusId={null} focusSeq={0} fresh={new Set()} drafts={new Set()} phone={opts.phone ?? false} dates={opts.dates ?? true} actions={acts} />);
+  }
+  const dated = (container: HTMLElement) => [...container.querySelectorAll('time.mn-nb-date')].map((t) => ({ day: t.textContent, title: t.getAttribute('title') }));
+
+  it('every highlight and thought shows the day it was made on this device’s calendar; the time on hover', () => {
+    const h = highlight('h1', 'river', 0, { createdAt: MADE, updatedAt: MADE }) as Highlight;
+    const bare = highlight('h2', 'heron', 0, { createdAt: '2026-12-30T01:00:00.000Z', updatedAt: '2026-12-30T01:00:00.000Z' }) as Highlight;
+    const t = { ...thought('t1', 0, { on: 'h1', at: P('river') }, 'A word.'), createdAt: MADE, updatedAt: MADE };
+    const { container } = show({ highlights: [{ ...h, note: 'Low water.' }, bare], thoughts: [t] });
+    // The highlight without a note is listed with its date too.
+    expect(dated(container)).toEqual([
+      { day: '2026-12-30', title: '2026-12-30 00:05' },
+      { day: '2026-12-30', title: '2026-12-30 00:05' },
+      { day: '2026-12-30', title: '2026-12-30 10:00' },
+    ]);
+    expect(container.querySelector('time.mn-nb-date')!.getAttribute('dateTime')).toBe(MADE);
+  });
+
+  it('a change on the same day or a later one shows only the day it was made (no “edited” this version)', () => {
+    const same = { ...thought('t1', 0, {}, 'A.'), createdAt: MADE, updatedAt: '2026-12-30T05:00:00.000Z' };
+    const later = { ...thought('t2', 0, {}, 'B.'), createdAt: MADE, updatedAt: '2027-01-15T03:00:00.000Z' };
+    const { container } = show({ highlights: [], thoughts: [same, later] });
+    expect(dated(container).map((d) => d.day)).toEqual(['2026-12-30', '2026-12-30']);
+    expect(container.textContent).not.toMatch(/edited|編集|2027-01-15/);
+  });
+
+  it('a highlight read from a note written before this version is dated by the time already in it', () => {
+    const before = `${ARTICLE}\n${HEADER}\n${recordLine(highlight('old', 'river', 3))}\n${CLOSE}\n`;
+    const h = parseNote(before).records.map((r) => r as Highlight).find((r) => r.id === 'old');
+    expect(h).toBeTruthy();
+    const { container } = show({ highlights: [h!], thoughts: [] });
+    expect(dated(container)).toHaveLength(1);
+  });
+
+  it('a time that can’t be read shows no date and breaks nothing', () => {
+    const h = highlight('h1', 'river', 0, { createdAt: 'yesterday' }) as Highlight;
+    const { container } = show({ highlights: [h], thoughts: [] });
+    expect(screen.getByText('river')).toBeTruthy();
+    expect(dated(container)).toEqual([]);
+  });
+
+  it('a phone: the day alone (no hover); turned off: no dates', () => {
+    const h = highlight('h1', 'river', 0, { createdAt: MADE, updatedAt: MADE }) as Highlight;
+    const phone = show({ highlights: [h], thoughts: [] }, { phone: true });
+    expect(dated(phone.container)).toEqual([{ day: '2026-12-30', title: null }]);
+    phone.unmount();
+    const off = show({ highlights: [h], thoughts: [] }, { dates: false });
+    expect(dated(off.container)).toEqual([]);
+  });
+});

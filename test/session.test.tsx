@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Popover } from '../src/reader/Popover';
 import { ReadingSession } from '../src/reader/session';
 import { parseNote } from '../src/store/format';
@@ -65,7 +65,7 @@ describe('ReadingSession in a reading view', () => {
     document.body.replaceChildren();
   });
 
-  async function setup(phone = false, body?: string) {
+  async function setup(phone = false, body?: string, dates = false) {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'Date'] });
     vi.setSystemTime(new Date('2026-12-26T12:00:00Z'));
     const files: Record<string, string> = { 'walk.md': ARTICLE };
@@ -91,7 +91,7 @@ describe('ReadingSession in a reading view', () => {
       setTarget: vi.fn(),
       languages,
     };
-    const host = { openThought: vi.fn(), openNotebook: vi.fn(), phone, translator };
+    const host = { openThought: vi.fn(), openNotebook: vi.fn(), phone, translator, showDates: () => dates };
     const session = new ReadingSession(store, { readingEl, uiParent: leaf }, host);
     await act(async () => {
       session.bind('walk.md');
@@ -500,5 +500,78 @@ describe('ReadingSession in a reading view', () => {
     expect(t.saved().map(asHighlight).filter(Boolean)).toEqual([h]);
     expect(t.host.openThought).toHaveBeenLastCalledWith('walk.md', expect.any(String), { thoughtId: expect.any(String) });
   });
-});
 
+  describe('dates (Settings → Show dates)', () => {
+    let tz: string | undefined;
+    beforeAll(() => {
+      tz = process.env.TZ;
+      process.env.TZ = 'Asia/Tokyo';
+    });
+    afterAll(() => {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    });
+
+    async function noted(t: Awaited<ReturnType<typeof setup>>) {
+      // Just after midnight in Tokyo: 15:05 UTC on the 29th.
+      vi.setSystemTime(new Date('2026-12-29T15:05:00Z'));
+      await t.selectText(t.para(0), 'stones', 'backs');
+      fireEvent.keyDown(window, { key: 'n', code: 'KeyN' });
+      const area = screen.getByRole('textbox', { name: 'Note' });
+      fireEvent.change(area, { target: { value: 'Low water.' } });
+      await act(async () => {
+        fireEvent.keyDown(area, { key: 'Enter' });
+      });
+      await t.settle();
+      document.getSelection()!.removeAllRanges();
+    }
+    const openPopover = (t: Awaited<ReturnType<typeof setup>>) =>
+      act(async () => {
+        fireEvent.click(t.readingEl.querySelector('.el-p')!, { clientX: 30, clientY: 25 });
+      });
+
+    it('a note: its day (the highlight’s) under it in the popover, the time on hover, and on its mark’s tooltip', async () => {
+      const t = await setup(false, undefined, true);
+      await noted(t);
+      // Changed days later (a new colour): still dated the day it was made.
+      vi.setSystemTime(new Date('2027-01-15T03:00:00Z'));
+      await openPopover(t);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Highlight green/ }));
+      });
+      await t.settle();
+      expect(asHighlight(t.saved()[0])).toMatchObject({ color: 'green', updatedAt: '2027-01-15T03:00:00.000Z' });
+      await openPopover(t);
+      const date = t.leaf.ownerDocument.querySelector('.mn-popover-date time')!;
+      expect(date.textContent).toBe('2026-12-30');
+      expect(date.getAttribute('title')).toBe('2026-12-30 00:05');
+      const mark = t.leaf.querySelector<HTMLButtonElement>('.mn-marks .mn-mark')!;
+      expect(mark.title).toBe('Note · 2026-12-30 00:05');
+      expect(mark.getAttribute('aria-label')).toBe('Note: open in the notebook');
+      // Nothing about the dates is written into the note.
+      expect(t.files['walk.md']).not.toMatch(/2026-12-30 00:05|showDates/);
+    });
+
+    it('a highlight without a note: no date in the popover, and no mark beside the text', async () => {
+      const t = await setup(false, undefined, true);
+      await t.selectText(t.para(0), 'stones', 'backs');
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Highlight yellow/ }));
+      });
+      await t.settle();
+      document.getSelection()!.removeAllRanges();
+      await openPopover(t);
+      expect(screen.getByRole('button', { name: /^Note/ })).toBeTruthy();
+      expect(document.querySelector('.mn-popover-date')).toBeNull();
+      expect(t.leaf.querySelector('.mn-marks .mn-mark')).toBeNull();
+    });
+
+    it('turned off: no date in the popover or on the mark', async () => {
+      const t = await setup(false, undefined, false);
+      await noted(t);
+      await openPopover(t);
+      expect(document.querySelector('.mn-popover-date')).toBeNull();
+      expect(t.leaf.querySelector<HTMLButtonElement>('.mn-marks .mn-mark')!.title).toBe('Note');
+    });
+  });
+});

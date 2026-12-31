@@ -301,6 +301,7 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.mn-popover-date { margin: 0 6px 3px; font-size: 11px; color: rgba(255, 255, 255, 0.6); font-variant-numeric: tabular-nums; }
 /* Touch screens: keyboard hints mean nothing there, and a phone is narrower than the popover's row. */
 @media (pointer: coarse) {
   .mn-ui .mn-popover .mn-key-hint,
@@ -515,6 +516,17 @@ body.is-sidebar-web-view.has-native-chrome.is-phone.is-android .workspace-drawer
 .mn-ui button.mn-nb-thought-head:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .mn-ui button.mn-nb-thought-head:focus-visible { box-shadow: 0 0 0 2px var(--interactive-accent); }
 .mn-nb-where { font-weight: 400; font-style: italic; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Settings → Show dates: the day an entry was made, small and quiet (muted, not faint: it stays readable). */
+.mn-nb-date {
+  font-size: var(--font-ui-smaller);
+  font-weight: 400;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mn-nb-date-line { display: block; margin: 4px 0 0 13px; }
+.mn-nb-thought-bar .mn-nb-date-bar { flex-shrink: 0; margin-left: auto; }
+.mn-nb-thought-bar .mn-nb-date-bar + .mn-nb-menu-wrap { margin-left: 0; }
 .mn-ui textarea.mn-nb-editor {
   display: block;
   width: 100%;

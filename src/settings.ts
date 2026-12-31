@@ -13,13 +13,15 @@ export interface MarknestSettings extends BookSettings {
    * never in the settings, so never in data.json.
    */
   googleApiKeySecret: string;
+  /** Notes: the day each highlight and thought was made, in the notebook, the popover and the margin's marks. */
+  showDates: boolean;
 }
 
 /** SecretStorage ids: lowercase letters, digits and dashes. */
 const SECRET_ID = /^[a-z0-9-]*$/;
 
 /** The settings this version reads and writes; anything else in data.json is another version's. */
-const KNOWN: readonly string[] = ['translateTarget', 'googleApiKeySecret', ...BOOK_KEYS];
+const KNOWN: readonly string[] = ['translateTarget', 'googleApiKeySecret', 'showDates', ...BOOK_KEYS];
 /** A name that may hold a key, a token or a password: never kept from data.json, whichever version wrote it. */
 const SECRET_LIKE = /key|token|secret|passw|credential/i;
 
@@ -32,6 +34,7 @@ export function readSettings(raw: unknown, target: string): MarknestSettings {
   return {
     translateTarget: isLanguage(r.translateTarget) ? r.translateTarget : target,
     googleApiKeySecret: typeof r.googleApiKeySecret === 'string' && SECRET_ID.test(r.googleApiKeySecret) ? r.googleApiKeySecret : '',
+    showDates: typeof r.showDates === 'boolean' ? r.showDates : true,
     ...readBookSettings(r),
   };
 }
@@ -52,6 +55,7 @@ export function settingsData(s: MarknestSettings, other: Record<string, unknown>
     ...other,
     translateTarget: s.translateTarget,
     googleApiKeySecret: s.googleApiKeySecret,
+    showDates: s.showDates,
     booksEnabled: s.booksEnabled,
     bookDataFolder: s.bookDataFolder,
     openPdfsInMarknest: s.openPdfsInMarknest,
@@ -126,6 +130,8 @@ export class MarknestSettingTab extends PluginSettingTab {
     private readonly settings: () => MarknestSettings,
     private readonly save: () => Promise<void>,
     private readonly books: BooksSettingHost,
+    /** Dates on or off: the open notebook and reading views show it at once. */
+    private readonly datesChanged: () => void = () => {},
   ) {
     super(app, plugin);
   }
@@ -155,6 +161,17 @@ export class MarknestSettingTab extends PluginSettingTab {
           if (!SECRET_ID.test(id)) return;
           s.googleApiKeySecret = id;
           await this.save();
+        }),
+      );
+    new Setting(containerEl).setName('Notes').setHeading();
+    new Setting(containerEl)
+      .setName('Show dates')
+      .setDesc('The day each highlight and thought was made, in the notebook, on a highlight’s note and on the marks beside the text. Books are not changed.')
+      .addToggle((t) =>
+        t.setValue(s.showDates).onChange(async (on) => {
+          s.showDates = on;
+          await this.save();
+          this.datesChanged();
         }),
       );
     this.displayBooks(containerEl, s);

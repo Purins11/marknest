@@ -18,6 +18,8 @@ export interface NotebookDeps {
   store: NoteStore;
   hub: NotebookHub;
   phone: boolean;
+  /** Settings → Show dates. */
+  showDates: () => boolean;
   /** The reading view showing this note, if one is open. */
   session(path: string): ReadingSession | null;
   /** Goes to a highlight or thought in the note's reading view (on a phone, back to the text first). */
@@ -139,6 +141,7 @@ function Connected({ deps, view }: { deps: NotebookDeps; view: NotebookView }) {
       fresh={hub.fresh}
       drafts={new Set(hub.drafts.keys())}
       phone={deps.phone}
+      dates={deps.showDates()}
       actions={actions ?? NO_ACTIONS}
     />
   );

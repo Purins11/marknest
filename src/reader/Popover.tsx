@@ -4,10 +4,12 @@ import { asElement } from '../lib/dom';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { coarsePointer, FLOAT_INSET, fixedOrigin, floatBounds, placeOver, TOUCH_HANDLE_GAP } from '../lib/floating';
 import { isEditable, modChord, modHint, shortcutKey } from '../lib/keys';
+import { localDate, localDateTime } from '../lib/dates';
 import { MathText } from '../lib/MathText';
 import { COLORS, type Color } from '../store/types';
 
-export type PopoverMode = { kind: 'new' } | { kind: 'existing'; color: Color; note: string | null };
+/** An existing highlight's `made`: when its note is dated (Settings → Show dates), the highlight's createdAt. */
+export type PopoverMode = { kind: 'new' } | { kind: 'existing'; color: Color; note: string | null; made?: string | null };
 
 export interface PopoverProps {
   rect: DOMRect;
@@ -193,6 +195,13 @@ export function Popover({ rect, mode, root, onColor, onNote, onThought, onTransl
       {!editing && existing?.note && <p className="mn-popover-note">
           <MathText text={existing.note} />
         </p>}
+      {!editing && existing?.note && localDate(existing.made) && (
+        <p className="mn-popover-date">
+          <time dateTime={existing.made!} title={localDateTime(existing.made) ?? undefined}>
+            {localDate(existing.made)}
+          </time>
+        </p>
+      )}
     </div>
   );
 }

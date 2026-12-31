@@ -119,6 +119,7 @@ export default class MarknestPlugin extends Plugin {
     openNotebook: (path, focusId) => void this.openNotebook(path, focusId),
     phone: Platform.isMobile,
     translator: this.translator,
+    showDates: () => this.settings.showDates,
   };
 
   async onload(): Promise<void> {
@@ -165,7 +166,7 @@ export default class MarknestPlugin extends Plugin {
     // After the reader: it releases the books' views first when the books stop.
     this.shelf = new BookShelf(this, this.books, this.reader);
     this.shelf.load();
-    this.addSettingTab(new MarknestSettingTab(this.app, this, () => this.settings, () => this.saveSettings(), this.booksSetting));
+    this.addSettingTab(new MarknestSettingTab(this.app, this, () => this.settings, () => this.saveSettings(), this.booksSetting, () => this.datesChanged()));
     const fileAt = (path: string): TFile => {
       const f = this.app.vault.getAbstractFileByPath(path);
       if (!(f instanceof TFile)) throw new Error(`${path} isn't in the vault`);
@@ -188,6 +189,7 @@ export default class MarknestPlugin extends Plugin {
           store: this.store,
           hub: this.hub,
           phone: Platform.isMobile,
+          showDates: () => this.settings.showDates,
           session: (path) => this.sessionFor(path),
           navigate: (path, id) => this.navigate(path, id),
           addGeneral: (path) => this.addGeneralThought(path),
@@ -296,6 +298,11 @@ export default class MarknestPlugin extends Plugin {
     const data: unknown = await this.loadData();
     const next = readBookSettings(data && typeof data === 'object' ? (data as Record<string, unknown>) : {});
     const s = this.settings;
+    const dates = readSettings(data, s.translateTarget).showDates;
+    if (dates !== s.showDates) {
+      s.showDates = dates;
+      this.datesChanged();
+    }
     // Copying a box's picture as it is drawn, and where PDFs open, need no restart; nor do the book notes: a new
     // folder's notes were moved there on the other device, and come through the sync.
     s.copyBoxImageOnDraw = next.copyBoxImageOnDraw;
@@ -313,6 +320,12 @@ export default class MarknestPlugin extends Plugin {
       `Marknest’s book settings were changed on another device (books ${next.booksEnabled ? 'on' : 'off'}, data in ${next.bookDataFolder}). Restart Obsidian to use them here; until then ${now}.`,
       0,
     );
+  }
+
+  /** Dates turned on or off: the notebook and the reading views show it now. */
+  private datesChanged(): void {
+    this.hub.touch();
+    for (const s of this.sessions.values()) s.schedule();
   }
 
   // ---- the notebook ----

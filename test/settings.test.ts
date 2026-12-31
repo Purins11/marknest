@@ -6,7 +6,7 @@ import { languages, targetFor } from '../src/translate/languages';
 describe('settings (data.json)', () => {
   it('reads only the target, the secret’s name and the book settings', () => {
     const s = readSettings({ translateTarget: 'de', googleApiKeySecret: 'google-translate', googleApiKey: 'fake-value', extra: 1 }, 'ja');
-    expect(s).toEqual({ translateTarget: 'de', googleApiKeySecret: 'google-translate', ...BOOK_DEFAULTS });
+    expect(s).toEqual({ translateTarget: 'de', googleApiKeySecret: 'google-translate', showDates: true, ...BOOK_DEFAULTS });
   });
 
   it('settings it doesn’t know are written back as they were, beside its own', () => {
@@ -16,7 +16,7 @@ describe('settings (data.json)', () => {
     const s = readSettings(raw, 'ja');
     s.translateTarget = 'fr';
     expect(settingsData(s, other)).toEqual({
-      readerZoom: 1.25, shelf: { sort: 'recent', hidden: ['a'] }, flag: false, translateTarget: 'fr', googleApiKeySecret: 'google-translate', ...BOOK_DEFAULTS,
+      readerZoom: 1.25, shelf: { sort: 'recent', hidden: ['a'] }, flag: false, translateTarget: 'fr', googleApiKeySecret: 'google-translate', showDates: true, ...BOOK_DEFAULTS,
     });
     // Its own always win over a stale copy among the others.
     expect(settingsData(s, { translateTarget: 'xx' }).translateTarget).toBe('fr');
@@ -34,16 +34,25 @@ describe('settings (data.json)', () => {
     const other = otherSettings(JSON.parse('{"__proto__": {"polluted": true}, "keep": 1}'));
     expect(Object.getPrototypeOf(other)).toBe(Object.prototype);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-    const out = settingsData({ translateTarget: 'en', googleApiKeySecret: '', ...BOOK_DEFAULTS }, other);
+    const out = settingsData({ translateTarget: 'en', googleApiKeySecret: '', showDates: true, ...BOOK_DEFAULTS }, other);
     expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
     expect(out.keep).toBe(1);
   });
 
   it('a value that can’t be right becomes the default', () => {
     expect(readSettings({ translateTarget: 'xx', googleApiKeySecret: 'Not A Secret Name', booksEnabled: 'yes', bookDataFolder: 3 }, 'ja')).toEqual({
-      translateTarget: 'ja', googleApiKeySecret: '', ...BOOK_DEFAULTS,
+      translateTarget: 'ja', googleApiKeySecret: '', showDates: true, ...BOOK_DEFAULTS,
     });
-    expect(readSettings(null, 'en')).toEqual({ translateTarget: 'en', googleApiKeySecret: '', ...BOOK_DEFAULTS });
+    expect(readSettings(null, 'en')).toEqual({ translateTarget: 'en', googleApiKeySecret: '', showDates: true, ...BOOK_DEFAULTS });
+  });
+
+  it('dates are on until turned off; off is kept, and anything else is on', () => {
+    expect(readSettings({}, 'en').showDates).toBe(true);
+    const off = readSettings({ showDates: false }, 'en');
+    expect(off.showDates).toBe(false);
+    expect(settingsData(off, {}).showDates).toBe(false);
+    expect(otherSettings({ showDates: false, keep: 1 })).toEqual({ keep: 1 });
+    expect(readSettings({ showDates: 'no' }, 'en').showDates).toBe(true);
   });
 
   it('the default target follows Obsidian’s language', () => {

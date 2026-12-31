@@ -4,6 +4,7 @@ import { asNode, asElement } from '../lib/dom';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isEditable, modChord, modHint } from '../lib/keys';
 import { quotePieces, partText } from '../anchor/anchor';
+import { localDate, localDateTime } from '../lib/dates';
 import { MathParts, MathText } from '../lib/MathText';
 import { useUndoToast } from '../lib/useUndoToast';
 import { isTranslation, type Highlight, type Thought } from '../store/types';
@@ -42,6 +43,8 @@ export interface NotebookProps {
   fresh: ReadonlySet<string>;
   drafts: ReadonlySet<string>;
   phone: boolean;
+  /** Settings → Show dates: each entry shows the day it was made. */
+  dates?: boolean;
   actions: NotebookActions;
 }
 
@@ -49,7 +52,8 @@ type ToastValue = { label: string; undo: () => void };
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
-export function NotebookPanel({ title, groups, placesKnown, focusId, focusSeq, fresh, drafts, phone, actions }: NotebookProps) {
+export function NotebookPanel({ title, groups, placesKnown, focusId, focusSeq, fresh, drafts, phone, dates = false, actions }: NotebookProps) {
+  const dated = dates ? { phone } : null;
   const toast = useUndoToast<ToastValue>();
   const count = entryCount(groups);
   const show = toast.show;
@@ -113,7 +117,7 @@ export function NotebookPanel({ title, groups, placesKnown, focusId, focusSeq, f
                 <ul className="mn-nb-entries">
                   {g.entries.map((e) =>
                     e.kind === 'highlight' ? (
-                      <HighlightEntry key={e.h.id} entry={e} actions={actions} onUndoable={show} focus={focusId === e.h.id} focusSeq={focusSeq} />
+                      <HighlightEntry key={e.h.id} entry={e} actions={actions} onUndoable={show} focus={focusId === e.h.id} focusSeq={focusSeq} dated={dated} />
                     ) : (
                       <ThoughtEntry
                         key={e.t.id}
@@ -124,6 +128,7 @@ export function NotebookPanel({ title, groups, placesKnown, focusId, focusSeq, f
                         focusSeq={focusSeq}
                         isNew={fresh.has(e.t.id)}
                         isDraft={drafts.has(e.t.id)}
+                        dated={dated}
                       />
                     ),
                   )}
@@ -165,6 +170,23 @@ export function NotebookPanel({ title, groups, placesKnown, focusId, focusSeq, f
   );
 }
 
+/** How entries are dated: null, not at all; on a phone, the day alone (no hover to show the time). */
+type Dated = { phone: boolean } | null;
+
+/**
+ * The day it was made, on this device's calendar ("2026-12-30"); the time of day too, on hover. Nothing when
+ * the record's time can't be read.
+ */
+function MadeOn({ iso, dated, className }: { iso: string; dated: Dated; className: string }) {
+  const day = dated ? localDate(iso) : null;
+  if (!day) return null;
+  return (
+    <time className={cx('mn-nb-date', className)} dateTime={iso} title={dated!.phone ? undefined : (localDateTime(iso) ?? undefined)}>
+      {day}
+    </time>
+  );
+}
+
 /** Scrolls an entry into view when it is asked for (a mark in the margin, a new thought); it pulses once. */
 function useFocusScroll(focus: boolean, focusSeq: number) {
   const ref = useRef<HTMLLIElement>(null);
@@ -185,12 +207,14 @@ function HighlightEntry({
   onUndoable,
   focus,
   focusSeq,
+  dated,
 }: {
   entry: Extract<Entry, { kind: 'highlight' }>;
   actions: NotebookActions;
   onUndoable: (v: ToastValue) => void;
   focus: boolean;
   focusSeq: number;
+  dated: Dated;
 }) {
   const { h, placed } = entry;
   const { ref, pulse } = useFocusScroll(focus, focusSeq);
@@ -208,6 +232,7 @@ function HighlightEntry({
       {h.note?.trim() && <p className="mn-nb-note">
           <MathText text={h.note} />
         </p>}
+      <MadeOn iso={h.createdAt} dated={dated} className="mn-nb-date-line" />
       <EntryMenu
         label={h.note?.trim() ? 'Actions for this note' : 'Actions for this highlight'}
         items={[{ label: 'Delete Highlight', danger: true, onSelect: () => onUndoable({ label: 'Highlight deleted', undo: actions.deleteHighlight(h) }) }]}
@@ -224,6 +249,7 @@ function ThoughtEntry({
   focusSeq,
   isNew,
   isDraft,
+  dated,
 }: {
   entry: Extract<Entry, { kind: 'thought' }>;
   actions: NotebookActions;
@@ -232,6 +258,7 @@ function ThoughtEntry({
   focusSeq: number;
   isNew: boolean;
   isDraft: boolean;
+  dated: Dated;
 }) {
   const { t, anchor, placed } = entry;
   const { ref, pulse } = useFocusScroll(focus, focusSeq);
@@ -257,6 +284,7 @@ function ThoughtEntry({
             {where && <span className="mn-nb-where">{where}</span>}
           </span>
         )}
+        <MadeOn iso={t.createdAt} dated={dated} className="mn-nb-date-bar" />
         <EntryMenu
           label="Actions for this thought"
           items={[{ label: 'Delete Thought', danger: true, onSelect: () => onUndoable({ label: 'Thought deleted', undo: actions.deleteThought(t) }) }]}

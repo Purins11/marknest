@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { findHighlight, findPart, partIn, partText, placeOf, planHighlight, unionSpots } from '../anchor/anchor';
 import { readBlock, rangeSpots, spotRects, textRects, type BlockText, type Spot } from '../anchor/text';
 import { isEditable, modChord, modHint } from '../lib/keys';
+import { dateSpan, localDateTime } from '../lib/dates';
 import { watchTouchSelection } from '../lib/touchSelection';
 import { useUndoToast } from '../lib/useUndoToast';
 import { newId } from '../store/merge';
@@ -12,7 +13,7 @@ import type { Placed } from '../notebook/model';
 import { asHighlight, asThought, type Color, type Highlight, type StoredRecord, type Thought } from '../store/types';
 import { TranslationCard } from '../translate/TranslationCard';
 import type { TranslateHost } from '../translate/types';
-import { Popover } from './Popover';
+import { Popover, type PopoverMode } from './Popover';
 
 /** What a reading session needs from Obsidian's MarkdownView (the plugin passes the view itself). */
 export interface ReadingViewLike {
@@ -47,6 +48,8 @@ export interface SessionHost {
   phone?: boolean;
   /** Translation (stage 3). None: no Translate in the menu. */
   translator?: TranslateHost;
+  /** Settings → Show dates: the day a note or thought was made, on the marks' tooltips and the popover. None: off. */
+  showDates?: () => boolean;
 }
 
 /** How many characters of a paragraph's opening a paragraph thought keeps to find it again. */
@@ -464,7 +467,7 @@ export class ReadingSession {
    */
   private paintMarks(scroller: HTMLElement, sizer: HTMLElement, blocks: readonly BlockText[], thoughts: readonly Thought[], ox: number, oy: number): void {
     const x0 = this.marginX(scroller, sizer, ox);
-    type Mark = { key: string; focus: string; color: Color | null; top: number; height: number; label: string; anchor: string };
+    type Mark = { key: string; focus: string; color: Color | null; top: number; height: number; label: string; anchor: string; made: string[] };
     const wanted: Mark[] = [];
     const byHighlight = new Map<string, Thought[]>();
     const paragraph = new Map<number, Thought[]>();
@@ -483,17 +486,20 @@ export class ReadingSession {
       const r = this.lineAt(blocks[s.block], s.start);
       if (!r) continue;
       const n = ts.length + (h.note?.trim() ? 1 : 0);
-      wanted.push({ key: `h:${id}`, focus: ts[0]?.id ?? id, color: h.color, top: r.top + oy, height: r.height, label: n === 1 ? (ts.length ? 'Thought' : 'Note') : `${n} notes and thoughts`, anchor: id });
+      // A note is dated by its highlight (the record keeps no time of its own for the note).
+      const made = [...(h.note?.trim() ? [h.createdAt] : []), ...ts.map((t) => t.createdAt)];
+      wanted.push({ key: `h:${id}`, focus: ts[0]?.id ?? id, color: h.color, top: r.top + oy, height: r.height, label: n === 1 ? (ts.length ? 'Thought' : 'Note') : `${n} notes and thoughts`, anchor: id, made });
     }
     for (const [block, ts] of paragraph) {
       if (!blocks[block].el.isConnected) continue;
       const r = this.lineAt(blocks[block], 0);
       if (!r) continue;
-      wanted.push({ key: `p:${block}`, focus: ts[0].id, color: null, top: r.top + oy, height: r.height, label: ts.length === 1 ? 'Thought' : `${ts.length} thoughts`, anchor: ts[0].id });
+      wanted.push({ key: `p:${block}`, focus: ts[0].id, color: null, top: r.top + oy, height: r.height, label: ts.length === 1 ? 'Thought' : `${ts.length} thoughts`, anchor: ts[0].id, made: ts.map((t) => t.createdAt) });
     }
     wanted.sort((a, b) => a.top - b.top);
     const seen = new Set<string>();
     const lines: { top: number; n: number }[] = [];
+    const dates = this.host?.showDates?.() ?? false;
     for (const m of wanted) {
       const line = lines.find((l) => Math.abs(l.top - m.top) < 4);
       const slot = line ? line.n++ : 0;
@@ -510,7 +516,9 @@ export class ReadingSession {
       el.className = ['mn-mark', m.color ? `mn-mark-${m.color}` : 'mn-mark-ink', flash && 'is-flash'].filter(Boolean).join(' ');
       el.dataset.focus = m.focus;
       el.setAttribute('aria-label', `${m.label}: open in the notebook`);
-      el.title = m.label;
+      // Its day on the tooltip (with the time when it is one); a phone, which has no hover, shows none.
+      const when = dates ? (m.made.length === 1 ? localDateTime(m.made[0]) : dateSpan(m.made)) : null;
+      el.title = when ? `${m.label} · ${when}` : m.label;
       el.style.left = `${x0 + slot * (MARK + 2)}px`;
       el.style.top = `${m.top + (m.height - MARK) / 2}px`;
     }
@@ -962,10 +970,13 @@ export class ReadingSession {
     this.onDeleted = fn;
   }
 
-  popoverMode(p: PopoverState): { kind: 'new' } | { kind: 'existing'; color: Color; note: string | null } | null {
+  popoverMode(p: PopoverState): PopoverMode | null {
     if (p.kind === 'new') return { kind: 'new' };
     const h = this.painted.get(p.id)?.h;
-    return h ? { kind: 'existing', color: h.color, note: h.note } : null;
+    if (!h) return null;
+    // A note's day is its highlight's; a highlight without a note shows none here (the notebook lists it).
+    const made = this.host?.showDates?.() && h.note?.trim() ? h.createdAt : null;
+    return { kind: 'existing', color: h.color, note: h.note, made };
   }
 
   get rootEl(): HTMLElement {
