@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/toolbar/icons.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: practice mode's icon (PracticeIcon).
 import type { SVGProps } from 'react';
 
 /** 16px line icons in currentColor; always decorative (the button carries the name). */
@@ -42,6 +42,13 @@ export const TextBoxIcon = () => (
   <Svg>
     <rect x="2.5" y="3.5" width="11" height="9" rx="1" />
     <path d="M5.5 6h5M8 6v4.5" />
+  </Svg>
+);
+/** Practice mode (Marknest): a text box covered, with a question mark on it. */
+export const PracticeIcon = () => (
+  <Svg>
+    <rect x="2.5" y="3.5" width="11" height="9" rx="1" />
+    <path d="M6.4 6.6a1.6 1.6 0 1 1 2.3 1.4c-.5.3-.7.6-.7 1.1M8 11h0" />
   </Svg>
 );
 export const SearchIcon = () => (

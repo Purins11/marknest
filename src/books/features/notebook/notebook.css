@@ -2,7 +2,7 @@
  * Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
  * at commit 51f9634: src/features/notebook/notebook.css.
  * Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
- * Changed for Marknest: the back button, where the notebook covers the page (.notebook-back).
+ * Changed for Marknest: the back button, where the notebook covers the page (.notebook-back); practice mode's answer.
  */
 /* Notebook styles (spec §6). App.css tokens only, so light and dark follow the system. */
 
@@ -538,3 +538,9 @@ div.cm-tooltip.cm-link-suggest {
 .cm-format-bar button:hover { background: var(--hover); }
 .cm-format-bar button.is-bold { font-weight: 700; }
 .cm-format-bar button.is-italic { font-style: italic; }
+/* Practice mode (Marknest): a text box's text, once it is shown on the page. */
+.nb-practice-answer {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

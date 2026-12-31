@@ -2,7 +2,7 @@
  * Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
  * at commit 51f9634: src/features/reader/textBox/textBox.css.
  * Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
- * Changed for Marknest: a box's text size (tb-size-*, --tb-size) and its A− and A+ (pdf-tb-size).
+ * Changed for Marknest: a box's text size (tb-size-*, --tb-size) and its A− and A+ (pdf-tb-size); practice mode.
  */
 /*
  * Text boxes on PDF pages (fork). The layer covers its page and catches nothing itself; each box is placed
@@ -253,3 +253,55 @@
 }
 .pdf-tb .pdf-tb-math mjx-container { color: inherit; }
 .pdf-tb .pdf-tb-math mjx-container[display='true'] { margin: 0.2em 0 !important; }
+/*
+ * Practice mode (Marknest; lib/practice.ts). A covered box is painted over in its colour, opaque, so nothing of its
+ * text or of the page under it shows: a box with no background too. Its text is still laid out, hidden, so the
+ * box keeps its size, an overflowing one included, and a small number names it. A shown box looks as it always
+ * does. Neither can be written in: the pointer says so.
+ */
+.pdf-tb.is-practice .pdf-tb-answer {
+  position: relative;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  /* A tap never waits for a double tap; a drag still scrolls and two fingers still zoom. */
+  touch-action: manipulation;
+}
+.pdf-tb.is-practice.is-covered,
+.pdf-tb.is-practice.is-covered.is-clear {
+  background: color-mix(in srgb, var(--tb-color) 55%, white);
+  border-color: var(--tb-ink);
+  border-style: solid;
+}
+.pdf-tb.is-practice.is-covered .pdf-tb-answer-text { visibility: hidden; }
+.pdf-tb-number {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: max(9px, 0.85em);
+  font-weight: 600;
+  line-height: 1;
+  color: color-mix(in srgb, var(--tb-ink) 75%, black);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+/* A shown box is marked as one, faintly: a dashed frame in its colour. */
+.pdf-tb.is-practice.is-revealed { border-style: dashed; border-color: var(--tb-ink); }
+/* A finger: a small box still has a target of at least 40px, centred on it, that neither moves nor covers it. */
+@media (pointer: coarse) {
+  .pdf-tb.is-practice .pdf-tb-answer::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 40px);
+    height: max(100%, 40px);
+    transform: translate(-50%, -50%);
+  }
+}
+@media (forced-colors: active) {
+  .pdf-tb.is-practice.is-covered { background: CanvasText; border-color: CanvasText; }
+  .pdf-tb-number { color: Canvas; }
+}

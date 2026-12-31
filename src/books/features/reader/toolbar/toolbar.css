@@ -2,7 +2,7 @@
  * Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
  * at commit 51f9634: src/features/reader/toolbar/toolbar.css.
  * Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
- * Changed for Marknest: the container name (mn-).
+ * Changed for Marknest: the container name (mn-), and a narrow phone's tighter gaps (room for Practice).
  */
 /* Reader toolbar (M4 spec §5.1, §6). App.css tokens only, so light and dark follow the system. */
 
@@ -179,6 +179,13 @@
   .reader-bar button.tool-btn.tool-btn { width: 26px; }
   .reader-bar .zoom-value { min-width: 0; padding: 3px 4px; }
   .reader-bar .page-number { padding: 3px 4px; }
+}
+/* Marknest: a narrow phone (360px) keeps every button, Practice too, by closing the gaps between them. */
+@container mn-reader-bar (max-width: 352px) {
+  .bar-start,
+  .reader-tools { gap: 0; }
+  .page-nav { padding-left: 0; }
+  .reader-bar .zoom-value { padding: 3px 1px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

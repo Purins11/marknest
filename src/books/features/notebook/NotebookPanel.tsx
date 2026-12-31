@@ -3,7 +3,7 @@
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: a PDF highlight's part on the next page is in its text (fullQuote), and a PDF quote's lines
 // are joined into paragraphs (displayQuote); import paths; the heading says Marknest, a back button where it covers the book (onBack), and a box's Copy image and Copy text; a Note's formulas are drawn
-// (lib/MathText.tsx).
+// (lib/MathText.tsx); in practice mode a text box is listed by its number, its text and name hidden while covered.
 import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { coarsePointer } from '../../lib/floating';
 import { MathText } from '../../../lib/MathText';
@@ -36,6 +36,8 @@ import { ThoughtPreview } from './ThoughtPreview';
 import { useInlineRename } from './useInlineRename';
 import './notebook.css';
 import { keyText } from '../../lib/keys';
+import { answerName, hiddenAnswerName, type PracticeView } from '../../lib/practice';
+import { TEXT_WORD } from '../../lib/textBoxes';
 
 export interface NotebookPanelProps {
   annotations: Annotation[];
@@ -72,6 +74,11 @@ export interface NotebookPanelProps {
   boxImage?: (a: Annotation) => { url: string; width: number } | null;
   /** Closes the notebook: its "Back to book" button, shown only where the notebook covers the page (notebook.css: a phone). */
   onBack?: () => void;
+  /**
+   * Practice mode (Marknest; lib/practice.ts): a text box is listed by its number, with no menu, no name and no
+   * editor; its text only once it is shown on the page. Null or absent: as ever.
+   */
+  practice?: PracticeView | null;
   width: number;
 }
 
@@ -88,6 +95,7 @@ type EntryActions = Pick<
   | 'boxImage'
   | 'onCopyBoxImage'
   | 'onCopyBoxText'
+  | 'practice'
 >;
 type AnnotationEntryData = Extract<NotebookEntry, { kind: 'annotation' }>;
 type ThoughtEntryData = Extract<NotebookEntry, { kind: 'thought' }>;
@@ -296,6 +304,11 @@ function ThoughtEntry({
   // One editor per thought: while its margin note holds the editor, the notebook shows a preview.
   const owner = useEditorOwner(thought.id, 'notebook');
   const session = useContext(ThoughtSessionContext);
+  // Practice mode (Marknest): a text box by its number only; its editor goes (what was written in it is saved).
+  const answerNo = actions.practice?.number(thought.id) ?? null;
+  if (actions.practice && answerNo !== null) {
+    return <PracticeEntry thought={thought} location={location} number={answerNo} hidden={actions.practice.hidden(thought.id)} current={current} onNavigate={actions.onNavigate} />;
+  }
   return (
     <li
       ref={rowRef}
@@ -377,6 +390,50 @@ function ThoughtEntry({
           }}
         />
       )}
+    </li>
+  );
+}
+
+/**
+ * A text box in practice mode (Marknest): `Text · Hidden answer 3`, which goes to the box, and its text only once
+ * it is shown on the page. No menu, no name (a name may give the answer away), nothing to write in.
+ */
+function PracticeEntry({
+  thought,
+  location,
+  number,
+  hidden,
+  current,
+  onNavigate,
+}: {
+  thought: Thought;
+  location: Location | null;
+  number: number;
+  hidden: boolean;
+  current: boolean;
+  onNavigate: (location: Location) => void;
+}) {
+  const name = hidden ? hiddenAnswerName(number) : answerName(number);
+  const head = (
+    <>
+      {TEXT_WORD}
+      <span className="thought-label">
+        <span className="thought-label-custom">{name}</span>
+      </span>
+    </>
+  );
+  return (
+    <li className={cx('nb-entry nb-thought is-practice', current && 'is-current')} data-thought-id={thought.id}>
+      <div className="nb-thought-bar">
+        {location ? (
+          <button type="button" className="nb-thought-head" aria-label={`Go to ${name.toLowerCase()}`} title={name} onClick={() => onNavigate(location)}>
+            {head}
+          </button>
+        ) : (
+          <span className="nb-thought-head">{head}</span>
+        )}
+      </div>
+      {!hidden && <p className="nb-practice-answer">{thought.body}</p>}
     </li>
   );
 }

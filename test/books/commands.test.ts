@@ -2,7 +2,7 @@
 // at commit 51f9634: obsidian/test/commands.test.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, Marknest’s test plugin (plugin.ts) and command ids; the two commands shared with
-// the notes run through the reader's inBook; and the books off.
+// the notes run through the reader's inBook; and the books off; practice mode's three.
 import { act, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -41,6 +41,7 @@ describe('reader commands', () => {
     const p = await setup();
     expect(VIEW_COMMANDS.map((c) => c.id)).toEqual([
       'new-thought', 'open-notebook', 'book-contents', 'book-find', 'book-zoom-in', 'book-zoom-out', 'book-zoom-fit', 'book-next-page', 'book-previous-page', 'book-focus',
+      'book-practice', 'book-show-answers', 'book-hide-answers',
     ]);
     for (const c of VIEW_COMMANDS) {
       if (c.shared) expect(p.commands.some((x) => x.id === c.id)).toBe(false);

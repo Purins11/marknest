@@ -22,6 +22,12 @@ export type ReaderCommand =
   | 'lineDown'
   /** ↑ (fork): a little further up. */
   | 'lineUp'
+  /** Practice mode on a PDF's text boxes (Marknest): on or off. No key maps to it; a command runs it. */
+  | 'togglePractice'
+  /** Practice mode: every answer shown (Marknest). No key maps to it. */
+  | 'showAllAnswers'
+  /** Practice mode: every answer covered (Marknest). No key maps to it. */
+  | 'hideAllAnswers'
   /** Leaves focus mode. No key maps to it: a host runs it (Obsidian: an Esc pressed outside the reader). */
   | 'leaveFocus';
 

@@ -3,8 +3,10 @@
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, the container name in a comment, the notebook's back button (onBack), a PDF box's Copy image and Copy text (copied right after boxing, with copyBoxOnDraw),
 // no page menu on a touch long-press (the selection and its handles come first), and Copy quote with link under the popover's …; a reload of the thoughts is let run on its own (void); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); a text box's text size, the last one chosen kept on this device for the next box; a PDF highlight's part on the next
-// page is in what it copies and translates (fullQuote).
+// page is in what it copies and translates (fullQuote); practice mode on a PDF's text boxes (lib/practice.ts).
 import { asNode, asElement, asHTMLElement } from '../../../lib/dom';
+import { answerNumbers, type PracticeView } from '../../lib/practice';
+import { PracticeBar } from './practice/PracticeBar';
 import { STORAGE } from '../../../names';
 import { readDevice, writeDevice } from '../../lib/deviceStorage';
 import { backend } from '../../lib/backend';
@@ -744,7 +746,20 @@ export function ReaderView({
   // box, written in at once. One box per press, like Box; Esc stops. Saved (a thought with a `textBox`)
   // once it is left with text in it.
   const [textModeWanted, setTextModeWanted] = useState(false);
-  const textMode = textModeWanted && canBox;
+  // ---- Practice mode (PDF, Marknest; lib/practice.ts): every text box covered until tapped. Not saved: it lasts
+  // while the book is open. Nothing in a box changes meanwhile, and no box is placed (Text mode is off).
+  const [practiceWanted, setPracticeWanted] = useState(false);
+  const practice = practiceWanted && canBox;
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
+  const togglePractice = () => {
+    if (!practice) {
+      setTextModeWanted(false);
+      setPopover(null);
+    }
+    setRevealed(new Set());
+    setPracticeWanted(!practice);
+  };
+  const textMode = textModeWanted && canBox && !practice;
   useEffect(() => setTextMode(textMode), [textMode, setTextMode]);
   const toggleTextMode = () => {
     if (!textMode) {
@@ -807,6 +822,23 @@ export function ReaderView({
     [thoughts],
   );
   const marginThoughts = useMemo(() => (textBoxes.length ? thoughts.filter((t) => !textBoxOf(t)) : thoughts), [thoughts, textBoxes]);
+  /** Practice mode: each box's number, and what shows it or covers it. */
+  const answerNo = useMemo(() => answerNumbers(textBoxes.map((b) => ({ id: b.thought.id, page: b.page, box: b.box }))), [textBoxes]);
+  const toggleAnswer = useCallback((id: string) => {
+    setRevealed((r) => {
+      const next = new Set(r);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }, []);
+  const showAllAnswers = () => setRevealed(new Set(answerNo.keys()));
+  const hideAllAnswers = () => setRevealed(new Set());
+  const boxPractice = useMemo(() => (practice ? { numbers: answerNo, revealed, onToggle: toggleAnswer } : null), [practice, answerNo, revealed, toggleAnswer]);
+  const practiceView = useMemo<PracticeView | null>(
+    () => (practice ? { number: (id) => answerNo.get(id) ?? null, hidden: (id) => answerNo.has(id) && !revealed.has(id) } : null),
+    [practice, answerNo, revealed],
+  );
+  const hiddenCount = practice ? [...answerNo.keys()].filter((id) => !revealed.has(id)).length : 0;
   // One box per press of the button: drawn, it is saved (yellow, like a selection's first colour) and the
   // page selects text again. Planned like a selection (highlightRules), which always makes a new one.
   // Boxes are saved one after another, never dropped: a box drawn while the one before is still being
@@ -1470,6 +1502,10 @@ export function ReaderView({
     find: canSearch ? openSearch : undefined,
     toggleContents: hasContents ? onToggleContents : undefined,
     toggleFocus: focusAvailable ? toggleFocus : undefined,
+    // Practice mode (Marknest): no keys of their own, the host's commands run them.
+    togglePractice: canBox ? togglePractice : undefined,
+    showAllAnswers: practice ? showAllAnswers : undefined,
+    hideAllAnswers: practice ? hideAllAnswers : undefined,
     // Not a key of its own (readerCommand never returns it): the Obsidian view's scope runs it for an Esc
     // pressed with focus outside the reader. Offered only when that Esc would leave focus mode itself.
     leaveFocus: focus && !popover && !searchOpen ? () => setFocus(false) : undefined,
@@ -1653,6 +1689,13 @@ export function ReaderView({
   useEffect(() => {
     if (sheetId && !sheetThought) setSheetId(null);
   }, [sheetId, sheetThought]);
+  // Practice mode (Marknest): a text box written in the sheet is closed there (its text saved as the sheet goes),
+  // and the sheet lists no box's text beside another thought.
+  const sheetIsBox = practice && !!sheetThought && answerNo.has(sheetThought.id);
+  useEffect(() => {
+    if (sheetIsBox) setSheetId(null);
+  }, [sheetIsBox]);
+  const sheetThoughts = useMemo(() => (practice ? thoughts.filter((t) => !answerNo.has(t.id)) : thoughts), [practice, thoughts, answerNo]);
   /** A thought chosen in the notebook: scroll to its place and, with the margin on, focus its margin note. */
   const openFromNotebook = (t: Thought, location: Location) => {
     navigate(location);
@@ -1741,6 +1784,8 @@ export function ReaderView({
           onToggleBoxMode={canBox ? toggleBoxMode : undefined}
           textMode={textMode}
           onToggleTextMode={canBox ? toggleTextMode : undefined}
+          practice={practice}
+          onTogglePractice={canBox ? togglePractice : undefined}
           unit={isEpub ? 'section' : 'page'}
           progress={progress}
         />
@@ -1858,6 +1903,16 @@ export function ReaderView({
                       onPlace={placeTextBox}
                       onDelete={deleteThought}
                       math={math}
+                      practice={boxPractice}
+                    />
+                  )}
+                  {practice && (
+                    <PracticeBar
+                      hidden={hiddenCount}
+                      total={answerNo.size}
+                      onShowAll={showAllAnswers}
+                      onHideAll={hideAllAnswers}
+                      onStop={togglePractice}
                     />
                   )}
                 </div>
@@ -1888,15 +1943,16 @@ export function ReaderView({
                     linkedFrom={backlinks ? linkingNotes(backlinks) : 0}
                     fresh={fresh}
                     boxImage={boxImage}
+                    practice={practiceView}
                     onBack={() => setNotebookOpen(false)}
                   />
                 </>
               )}
-              {sheetThought && (
+              {sheetThought && !sheetIsBox && (
                 <WritingSheet
                   key={sheetThought.id}
                   thought={sheetThought}
-                  thoughts={thoughts}
+                  thoughts={sheetThoughts}
                   annotations={items}
                   onSave={saveThought}
                   onSwitch={setSheetId}

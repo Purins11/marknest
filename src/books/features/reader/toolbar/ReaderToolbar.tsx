@@ -1,9 +1,9 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/toolbar/ReaderToolbar.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: practice mode's button (PDF: the text boxes covered, a tap shows one).
 import type { Zoom, ZoomState } from '../../../renderers/types';
-import { BoxIcon, TextBoxIcon, ContentsIcon, FocusIcon, LibraryIcon, NotebookIcon, PlusIcon, SearchIcon } from './icons';
+import { BoxIcon, PracticeIcon, TextBoxIcon, ContentsIcon, FocusIcon, LibraryIcon, NotebookIcon, PlusIcon, SearchIcon } from './icons';
 import { PageNav } from './PageNav';
 import { ZoomControl } from './ZoomControl';
 import './toolbar.css';
@@ -47,6 +47,9 @@ export interface ReaderToolbarProps {
   /** Text mode's button (PDF, fork: click or drag on the page to write there) renders only with this. */
   textMode?: boolean;
   onToggleTextMode?: () => void;
+  /** Practice mode's button (PDF, Marknest: every text box covered until tapped) renders only with this. */
+  practice?: boolean;
+  onTogglePractice?: () => void;
   /** Pages (PDF) or sections (EPUB: `§ 2 / 5`, no Fit Page). */
   unit?: 'page' | 'section';
   /** The fraction read (0–1) when the book says so itself (EPUB); otherwise page / pageCount. */
@@ -168,11 +171,25 @@ export function ReaderToolbar(p: ReaderToolbarProps) {
             className="tool-btn text-btn"
             aria-label="Write on the Page"
             aria-pressed={!!p.textMode}
-            title={p.textMode ? 'Click or Drag on the Page to Place a Text Box (Esc to Cancel)' : 'Write on the Page: a Text Box Anywhere'}
+            title={p.practice ? 'Not While Practising' : p.textMode ? 'Click or Drag on the Page to Place a Text Box (Esc to Cancel)' : 'Write on the Page: a Text Box Anywhere'}
+            disabled={!!p.practice}
             onClick={p.onToggleTextMode}
           >
             <TextBoxIcon />
             <span className="tool-label">Text</span>
+          </button>
+        )}
+        {p.onTogglePractice && (
+          <button
+            type="button"
+            className="tool-btn practice-btn"
+            aria-label="Practice"
+            aria-pressed={!!p.practice}
+            title={p.practice ? 'Practice: Text Boxes Hidden (Click to Stop)' : 'Practice: Hide the Text Boxes, Tap One to See It'}
+            onClick={p.onTogglePractice}
+          >
+            <PracticeIcon />
+            <span className="tool-label">Practice</span>
           </button>
         )}
         <button

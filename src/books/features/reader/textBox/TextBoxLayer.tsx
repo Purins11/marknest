@@ -5,9 +5,10 @@
 // a phone makes room for the keyboard by shrinking the app; the visual viewport stays as it was), and the box clears
 // its height before measuring (the stylesheet's auto) instead of writing auto, through Obsidian's setCssStyles; in a popout window its nodes, selection and listeners are
 // that window's (lib/dom.ts); a box's text has a size (A− and A+ on its bar, next to the colours), its bar stays inside
-// what its scroller shows.
+// what its scroller shows; practice mode covers every saved box until it is tapped (lib/practice.ts).
 import { asNode } from '../../../../lib/dom';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
+import { answerName, hiddenAnswerName } from '../../../lib/practice';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { movedBox, resizedBox, sameBox, steppedSize, TEXT_BOX_SIZE_NAMES, textParts, type TextBoxPlace } from '../../../lib/textBoxes';
 import { COLORS, type Color, type Location, type PdfBox, type TextBoxSize, type Thought } from '../../../model/types';
@@ -70,13 +71,28 @@ export interface TextBoxLayerProps {
   onDelete: (t: Thought) => void;
   /** Draws formulas (Obsidian: its MathJax). None: `$…$` shows as typed. */
   math?: MathHost;
+  /**
+   * Practice mode (Marknest): every saved box is covered, a tap (or Enter) shows its answer and another covers it
+   * again. Nothing in a box can be changed meanwhile; a box being written in when it starts is left first (its
+   * text saved, a new one's too). Null or absent: the boxes as ever.
+   */
+  practice?: TextBoxPractice | null;
+}
+
+/** Practice mode as the boxes see it (Marknest). */
+export interface TextBoxPractice {
+  /** Each box's number (lib/practice.ts answerNumbers). */
+  numbers: ReadonlyMap<string, number>;
+  /** The boxes whose answer shows. */
+  revealed: ReadonlySet<string>;
+  onToggle: (id: string) => void;
 }
 
 const pct = (v: number) => `${v * 100}%`;
 const COLOR_NAMES: Record<Color, string> = { yellow: 'Yellow', green: 'Green', blue: 'Blue', pink: 'Pink', purple: 'Purple' };
 
 export function TextBoxLayer(p: TextBoxLayerProps) {
-  const { layer, boxes, draft, onCreate, onDiscard, onSave, onEmptied, onEdit, onColor, onClear, onSize, onPlace, onDelete, math } = p;
+  const { layer, boxes, draft, onCreate, onDiscard, onSave, onEmptied, onEdit, onColor, onClear, onSize, onPlace, onDelete, math, practice } = p;
   const [editing, setEditing] = useState<string | null>(null);
   /** The text a new box was left with: shown while it is saved, and written on if that fails. */
   const [left, setLeft] = useState<{ key: number; text: string; saving: boolean } | null>(null);
@@ -97,6 +113,7 @@ export function TextBoxLayer(p: TextBoxLayerProps) {
         body={t.body}
         math={math}
         editing={editing === t.id}
+        practice={practice ? { number: practice.numbers.get(t.id) ?? 0, revealed: practice.revealed.has(t.id), onToggle: () => practice.onToggle(t.id) } : null}
         onStart={() => {
           setEditing(t.id);
           onEdit?.(t);
@@ -132,6 +149,7 @@ export function TextBoxLayer(p: TextBoxLayerProps) {
         body={mine?.text ?? ''}
         editing={!mine?.saving}
         isNew
+        leaveNow={!!practice}
         onStart={() => {}}
         onLeave={(text, how) => {
           if (how === 'escape' || !text.trim()) {
@@ -177,6 +195,8 @@ function TextBox({
   math,
   editing,
   isNew = false,
+  practice = null,
+  leaveNow = false,
   onStart,
   onLeave,
   tools,
@@ -191,6 +211,10 @@ function TextBox({
   math?: MathHost;
   editing: boolean;
   isNew?: boolean;
+  /** Practice mode (Marknest): the box covered or shown, by its number; nothing in it changes. */
+  practice?: { number: number; revealed: boolean; onToggle: () => void } | null;
+  /** Writing in it ends at once, as if left (Marknest: practice mode starting while a new box is written in). */
+  leaveNow?: boolean;
   onStart: () => void;
   onLeave: (text: string, how: 'leave' | 'escape') => void;
   /** A saved box's tools, shown while it is written in. */
@@ -257,6 +281,13 @@ function TextBox({
     refocus.current = how === 'escape';
     onLeave(input.current?.value ?? body, how);
   };
+
+  // Marknest: practice mode starting while the box is written in leaves it first: its text is saved (a new box's
+  // too, or it goes if blank), and only then is it covered.
+  const stopWriting = editing && (!!practice || leaveNow);
+  useLayoutEffect(() => {
+    if (stopWriting) leave('leave');
+  });
 
   const place = (b: PdfBox) => {
     if (!tools || sameBox(b, shown)) return;
@@ -334,6 +365,9 @@ function TextBox({
   // The bar goes below a box at the very top of the page, where above would be off it.
   const barBelow = shown.y < 0.06;
   const keepFocus = (e: ReactPointerEvent) => e.preventDefault();
+  if (practice && !editing) {
+    return <PracticeBox root={root} style={style} color={color} clear={clear} size={size} body={body} math={math} practice={practice} />;
+  }
   return (
     <div
       ref={root}
@@ -425,6 +459,59 @@ function TextBox({
           />
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * A box in practice mode (Marknest). Covered, it is painted over in its colour, opaque, with its number: its text
+ * is still laid out (hidden), so the box keeps the size its text gives it and neither grows nor shrinks when it
+ * is shown; nothing of the text is named, in a tooltip or aloud. A click, a tap, Enter or Space shows it, and
+ * again covers it. It has no tools: nothing in it can be written, moved, resized or deleted.
+ */
+function PracticeBox({
+  root,
+  style,
+  color,
+  clear,
+  size,
+  body,
+  math,
+  practice,
+}: {
+  root: RefObject<HTMLDivElement | null>;
+  style: CSSProperties;
+  color: Color;
+  clear: boolean;
+  size: TextBoxSize;
+  body: string;
+  math?: MathHost;
+  practice: { number: number; revealed: boolean; onToggle: () => void };
+}) {
+  const { number, revealed, onToggle } = practice;
+  const name = revealed ? answerName(number) : hiddenAnswerName(number);
+  return (
+    <div
+      ref={root}
+      className={`pdf-tb is-${color} is-practice${revealed ? ' is-revealed' : ' is-covered'}${clear ? ' is-clear' : ''}${size !== 'medium' ? ` tb-size-${size}` : ''}`}
+      style={style}
+    >
+      <button
+        type="button"
+        className="pdf-tb-text pdf-tb-answer"
+        aria-label={revealed ? `${name}: ${body}` : name}
+        title={revealed ? `${name} (click to hide)` : `${name} (click to show)`}
+        onClick={onToggle}
+      >
+        <span className="pdf-tb-answer-text" aria-hidden={revealed ? undefined : true}>
+          <BoxText text={body} math={math} />
+        </span>
+        {!revealed && (
+          <span className="pdf-tb-number" aria-hidden="true">
+            {number}
+          </span>
+        )}
+      </button>
     </div>
   );
 }

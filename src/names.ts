@@ -37,6 +37,10 @@ export const COMMAND = {
   bookNextPage: 'book-next-page',
   bookPreviousPage: 'book-previous-page',
   bookFocus: 'book-focus',
+  /** Practice mode on a PDF's text boxes, and its Show all and Hide all. */
+  bookPractice: 'book-practice',
+  bookShowAnswers: 'book-show-answers',
+  bookHideAnswers: 'book-hide-answers',
 } as const;
 
 /** The action of Marknest's links, `obsidian://marknest?…` (to a place in a book). */
