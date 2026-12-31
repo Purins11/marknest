@@ -41,6 +41,8 @@ export const COMMAND = {
   bookPractice: 'book-practice',
   bookShowAnswers: 'book-show-answers',
   bookHideAnswers: 'book-hide-answers',
+  /** Cover mode: each drag on a PDF page draws a cover, hidden in practice mode. */
+  bookCover: 'book-cover',
 } as const;
 
 /** The action of Marknest's links, `obsidian://marknest?…` (to a place in a book). */

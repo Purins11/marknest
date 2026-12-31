@@ -2,7 +2,8 @@
 // at commit 51f9634: src/renderers/pdf/PdfRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, and a box's picture for Copy image (boxPicture); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); elements are made with createEl and createDiv; a clicked text box fits in what the scroller shows of the page; a selection keeps out of a page's running head and
-// foot (pageMargins.ts); a selection that runs on to the next page is one highlight on both (PdfLocationValue.next).
+// foot (pageMargins.ts); a selection that runs on to the next page is one highlight on both (PdfLocationValue.next); Cover mode draws covers, and
+// in practice mode the text under covered ones can't be selected, copied or found (hiddenText.ts).
 import { asElement } from '../../../lib/dom';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask, TextLayer } from 'pdfjs-dist';
 import { pdfjs, pdfjsDocOptions } from './pdfjsProvider';
@@ -27,6 +28,7 @@ import type {
   Zoom,
   ZoomState,
 } from '../types';
+import { HIDDEN_CLASS, hiddenRanges, hiddenSnippets, markHiddenSpans, maskText, rangeTouchesHidden, textWithoutHidden, type HiddenAreas } from './hiddenText';
 import { BOXED_AREA_QUOTE, boxText, dragBox, nearestOffset, TEXT_BOX_LINE_PX, textBoxFrom, tooSmallBox, type CharBox } from './boxText';
 import { findQuoteInPage, pageOrder, quoteMatches } from './findQuote';
 import { lineBoxes, type Box } from './highlightLines';
@@ -90,8 +92,11 @@ const CLOSED = Symbol('closed');
 
 const round4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
-/** The event happened on a text box (fork): the page under it neither selects, nor draws, nor opens a highlight. */
-const onTextBox = (target: EventTarget | null): boolean => !!asElement(target)?.closest('.pdf-tb');
+/**
+ * The event happened on a text box (fork) or a cover's own controls (Marknest): the page under it neither selects, nor
+ * draws, nor opens a highlight.
+ */
+const onTextBox = (target: EventTarget | null): boolean => !!asElement(target)?.closest('.pdf-tb, .pdf-cover');
 
 /** A box's rectangle on a page whose box is `page` (any frame: client or page-relative). */
 const boxRect = (b: PdfBox, page: { left: number; top: number; width: number; height: number }): DOMRect =>
@@ -99,8 +104,8 @@ const boxRect = (b: PdfBox, page: { left: number; top: number; width: number; he
 
 /** A box being drawn: its page, the pointer drawing it, the corner it started from (page fractions). */
 interface BoxDraft {
-  /** What the drag makes: a box (box mode) or a text box (Text mode, fork). */
-  kind: 'box' | 'text';
+  /** What the drag makes: a box (box mode), a text box (Text mode, fork) or a cover (Cover mode, Marknest). */
+  kind: 'box' | 'text' | 'cover';
   ps: PageState;
   pointerId: number;
   fx: number;
@@ -175,6 +180,13 @@ export class PdfRenderer implements RendererAdapter {
   /** Text mode (setTextMode, fork): a click or a drag on a page places a text box. */
   private textMode = false;
   private textEm = new Emitter<TextPlacement>();
+  /** Cover mode (setCoverMode, Marknest): a drag on a page draws a cover; it stays on for the next one. */
+  private coverMode = false;
+  private coverEm = new Emitter<{ page: number; box: PdfBox }>();
+  /** Marknest: practice mode's covered areas (setHiddenAreas); null when none. */
+  private hidden: HiddenAreas | null = null;
+  /** Marknest: each page's covered characters for search, by the areas they were found for. */
+  private hiddenFound = new Map<number, { key: string; ranges: Promise<[number, number][] | typeof CLOSED> }>();
   private boxDraft: BoxDraft | null = null;
   /** The click that ends a box drag opens nothing. */
   private swallowClick = false;
@@ -316,6 +328,67 @@ export class PdfRenderer implements RendererAdapter {
 
   onTextPlaced(cb: (placed: TextPlacement) => void): Unsubscribe {
     return this.textEm.on(cb);
+  }
+
+  /** Marknest: a cover was drawn in Cover mode: its page and box. */
+  onCoverDrawn(cb: (drawn: { page: number; box: PdfBox }) => void): Unsubscribe {
+    return this.coverEm.on(cb);
+  }
+
+  /** Marknest: Cover mode. While on, a drag on a page draws a cover (and the next drag another); off, pages select and scroll. */
+  setCoverMode(on: boolean): void {
+    if (this.closed || on === this.coverMode) return;
+    this.coverMode = on;
+    if (on) {
+      this.scroller.dataset.coverMode = '';
+      this.scroller.doc.getSelection()?.removeAllRanges();
+      this.setHover(null);
+    } else {
+      delete this.scroller.dataset.coverMode;
+      if (this.boxDraft?.kind === 'cover') this.cancelBoxDraft();
+    }
+  }
+
+  /**
+   * Marknest: practice mode's covered areas, by page (null or empty: none). The text under them can't be selected
+   * or copied, and search neither finds it nor shows it in another hit's snippet. A selection reaching it goes.
+   */
+  setHiddenAreas(areas: HiddenAreas | null): void {
+    if (this.closed) return;
+    this.hidden = areas && areas.size ? areas : null;
+    for (const ps of this.pages) if (ps.ready) this.markHidden(ps);
+    if (this.hidden) {
+      const sel = this.scroller.doc.getSelection();
+      if (sel && sel.rangeCount && !sel.isCollapsed && rangeTouchesHidden(sel.getRangeAt(0), this.scroller)) sel.removeAllRanges();
+    }
+  }
+
+  private markHidden(ps: PageState): void {
+    const boxes = this.hidden?.get(ps.page);
+    if (!boxes && !ps.textLayer.querySelector(`.${HIDDEN_CLASS}`)) return;
+    markHiddenSpans(ps.textLayer, ps.el.getBoundingClientRect(), boxes);
+  }
+
+  /** Marknest: the characters of page `n` under `boxes` (hiddenText.ts), found once for those areas. */
+  private hiddenRangesOf(doc: PDFDocumentProxy, n: number, boxes: readonly PdfBox[]): Promise<[number, number][] | typeof CLOSED> {
+    const key = JSON.stringify(boxes);
+    const known = this.hiddenFound.get(n);
+    if (known?.key === key) return known.ranges;
+    const ranges = (async (): Promise<[number, number][] | typeof CLOSED> => {
+      const page = await this.guard(doc.getPage(n));
+      if (page === CLOSED || this.closed) return CLOSED;
+      const content = await this.guard(page.getTextContent());
+      if (content === CLOSED || this.closed) return CLOSED;
+      const vp = page.getViewport({ scale: 1 });
+      return hiddenRanges(content.items, { transform: vp.transform, width: vp.width, height: vp.height }, boxes);
+    })();
+    // A read that fails or ends CLOSED is not kept: a later search reads again.
+    const drop = () => {
+      if (this.hiddenFound.get(n)?.ranges === ranges) this.hiddenFound.delete(n);
+    };
+    ranges.then((r) => r === CLOSED && drop(), drop);
+    this.hiddenFound.set(n, { key, ranges });
+    return ranges;
   }
 
   setTextMode(on: boolean): void {
@@ -589,9 +662,14 @@ export class PdfRenderer implements RendererAdapter {
     // Through pageText: rendered pages come from textCache, the rest share one fetch per page.
     const getText = async (n: number) => {
       const t = await this.pageText(doc, n);
-      return t === CLOSED || this.closed ? null : t;
+      if (t === CLOSED || this.closed) return null;
+      // Marknest: practice mode's covered text is neither found nor shown beside another hit.
+      const boxes = this.hidden?.get(n);
+      if (!boxes?.length) return t;
+      const ranges = await this.hiddenRangesOf(doc, n, boxes);
+      return ranges === CLOSED || this.closed ? null : maskText(t, ranges);
     };
-    return searchPages(wrapOrder(doc.numPages, opts.fromPage ?? this.currentPage), getText, query, opts.signal);
+    return hiddenSnippets(searchPages(wrapOrder(doc.numPages, opts.fromPage ?? this.currentPage), getText, query, opts.signal));
   }
 
   showSearchHits(hits: readonly SearchHit[], current: SearchHit | null): void {
@@ -933,6 +1011,7 @@ export class PdfRenderer implements RendererAdapter {
       this.paintPage(ps);
       this.paintSearch(ps);
       this.checkAnchors(ps);
+      this.markHidden(ps);
     } catch (err) {
       // Page rendered fine; a throwing consumer must not unrender it or reject renderPage.
       console.warn(`PdfRenderer: post-render step failed on page ${ps.page}`, err);
@@ -1336,7 +1415,7 @@ export class PdfRenderer implements RendererAdapter {
     // Only the main button selects: a right-click's mouseup (its menu is open by then) must not bring the
     // selection popover up over that menu.
     const onMouseUp = (e: MouseEvent) => {
-      if (e.button !== 0 || this.boxMode || this.textMode || onTextBox(e.target)) return;
+      if (e.button !== 0 || this.drawing || onTextBox(e.target)) return;
       this.later(() => this.emitSelection(), 0);
     };
     const onClick = (e: MouseEvent) => this.handleClick(e);
@@ -1349,7 +1428,7 @@ export class PdfRenderer implements RendererAdapter {
     };
     // Hovering a highlight shows its full fill (spec §5.3); left alone while a selection is being dragged.
     const onHover = (e: MouseEvent) => {
-      if (e.buttons !== 0 || this.boxMode || this.textMode) return;
+      if (e.buttons !== 0 || this.drawing) return;
       this.setHover(this.highlightAt(e.target, e.clientX, e.clientY)?.id ?? null);
     };
     const onLeave = () => this.setHover(null);
@@ -1368,7 +1447,7 @@ export class PdfRenderer implements RendererAdapter {
     this.scroller.addEventListener('scroll', onScroll);
     this.scroller.addEventListener('mouseup', onMouseUp);
     const stopTouchSelection = watchTouchSelection(this.scroller, () => {
-      if (!this.boxMode && !this.textMode) this.emitSelection();
+      if (!this.drawing) this.emitSelection();
     });
     this.scroller.addEventListener('click', onClick);
     this.scroller.addEventListener('pointerdown', onPointerDown);
@@ -1380,7 +1459,19 @@ export class PdfRenderer implements RendererAdapter {
     win.addEventListener('pointercancel', onPointerCancel);
     this.scroller.addEventListener('mousemove', onHover);
     this.scroller.addEventListener('mouseleave', onLeave);
+    // Marknest: in practice mode a copy that reaches covered text leaves it out.
+    const onCopy = (e: ClipboardEvent) => {
+      if (!this.hidden) return;
+      const sel = this.scroller.doc.getSelection();
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
+      const range = sel.getRangeAt(0);
+      if (!rangeTouchesHidden(range, this.scroller)) return;
+      e.preventDefault();
+      e.clipboardData?.setData('text/plain', textWithoutHidden(range));
+    };
+    this.scroller.addEventListener('copy', onCopy);
     this.cleanup.push(() => {
+      this.scroller.removeEventListener('copy', onCopy);
       if (timer !== undefined) window.clearTimeout(timer);
       this.scroller.removeEventListener('scroll', onScroll);
       this.scroller.removeEventListener('mouseup', onMouseUp);
@@ -1420,6 +1511,8 @@ export class PdfRenderer implements RendererAdapter {
     const sel = this.scroller.doc.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
     const range = sel.getRangeAt(0);
+    // Marknest: a selection that reaches practice mode's covered text is none (no highlight, no popover, no quote).
+    if (this.hidden && rangeTouchesHidden(range, this.scroller)) return null;
     const res = rangeToPageOffsets(
       range,
       this.pages.filter((p) => p.ready).map((p) => ({ page: p.page, el: p.textLayer })),
@@ -1470,6 +1563,11 @@ export class PdfRenderer implements RendererAdapter {
     this.selectionEm.emit(this.currentSelection());
   }
 
+  /** A drag on a page draws (box, Text or Cover mode, Marknest): the page neither selects nor opens highlights. */
+  private get drawing(): boolean {
+    return this.boxMode || this.textMode || this.coverMode;
+  }
+
   /** The page under a pointer event, if it is rendered (a box needs its text layer). */
   private renderedPageAt(e: PointerEvent): PageState | null {
     const pageEl = asElement(e.target)?.closest<HTMLElement>('.pdf-page') ?? null;
@@ -1478,7 +1576,7 @@ export class PdfRenderer implements RendererAdapter {
   }
 
   private startBox(e: PointerEvent): void {
-    const kind = this.textMode ? 'text' : this.boxMode ? 'box' : null;
+    const kind = this.textMode ? 'text' : this.boxMode ? 'box' : this.coverMode ? 'cover' : null;
     if (!kind || this.boxDraft || e.button !== 0 || !e.isPrimary || onTextBox(e.target)) return;
     const ps = this.renderedPageAt(e);
     if (!ps) return;
@@ -1488,7 +1586,7 @@ export class PdfRenderer implements RendererAdapter {
     const page = ps.el.getBoundingClientRect();
     if (page.width <= 0 || page.height <= 0) return;
     const el = createDiv();
-    el.className = kind === 'text' ? 'box-draft is-text' : 'box-draft';
+    el.className = kind === 'text' ? 'box-draft is-text' : kind === 'cover' ? 'box-draft is-cover' : 'box-draft';
     ps.el.appendChild(el);
     this.boxDraft = {
       kind,
@@ -1547,6 +1645,11 @@ export class PdfRenderer implements RendererAdapter {
     }
     // A click or a slip of the pointer saves nothing, and box mode stays on for the real drag.
     if (tooSmallBox(box, page)) return;
+    // Marknest: a cover needs nothing of the page's text, and Cover mode stays on for the next one.
+    if (d.kind === 'cover') {
+      this.coverEm.emit({ page: d.ps.page, box });
+      return;
+    }
     if (!d.ps.ready) return; // re-rendering since (a zoom): its text isn't there to read
     this.boxEm.emit(this.boxSelection(d.ps, box, page));
   }
@@ -1654,7 +1757,7 @@ export class PdfRenderer implements RendererAdapter {
   }
 
   private handleClick(e: MouseEvent): void {
-    if (this.swallowClick || this.boxMode || this.textMode || onTextBox(e.target)) {
+    if (this.swallowClick || this.drawing || onTextBox(e.target)) {
       this.swallowClick = false;
       return;
     }

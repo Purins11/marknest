@@ -2,7 +2,7 @@
 // at commit 51f9634: obsidian/src/commands.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, Marknest’s command ids (src/names.ts), and two of them shared with the notes; practice
-// mode on a PDF's text boxes, and its Show all and Hide all.
+// mode on a PDF's text boxes, and its Show all and Hide all; Cover mode.
 import type { Plugin } from 'obsidian';
 import { COMMAND } from '../names';
 import type { ReaderCommand } from './lib/keys';
@@ -21,7 +21,8 @@ export const VIEW_COMMANDS: readonly { id: string; name: string; cmd: ReaderComm
   { id: COMMAND.bookNextPage, name: 'Next page', cmd: 'nextPage' },
   { id: COMMAND.bookPreviousPage, name: 'Previous page', cmd: 'prevPage' },
   { id: COMMAND.bookFocus, name: 'Toggle focus mode', cmd: 'toggleFocus' },
-  { id: COMMAND.bookPractice, name: 'Toggle practice mode (hide text boxes)', cmd: 'togglePractice' },
+  { id: COMMAND.bookPractice, name: 'Toggle practice mode (hide text boxes and covers)', cmd: 'togglePractice' },
+  { id: COMMAND.bookCover, name: 'Toggle cover drawing (areas to hide in practice)', cmd: 'toggleCover' },
   { id: COMMAND.bookShowAnswers, name: 'Practice: show all answers', cmd: 'showAllAnswers' },
   { id: COMMAND.bookHideAnswers, name: 'Practice: hide all answers', cmd: 'hideAllAnswers' },
 ];

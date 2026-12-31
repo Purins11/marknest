@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/search/useSearch.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and the log name; timers are the window's (window.setTimeout and the like).
+// Changed for Marknest: import paths, and the log name; timers are the window's (window.setTimeout and the like); a run starts
+// again when practice mode's covered areas change (SearchDeps.hidden).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { pdfLocation, startLocation, withSpot } from '../../../model/location';
 import type { Location } from '../../../model/types';
@@ -16,6 +17,8 @@ export interface SearchDeps {
   fromPage: () => number;
   /** The book's paged format, for the hits' locations (default 'pdf'). */
   format?: 'pdf' | 'epub';
+  /** Marknest: what practice mode covers, as a key: when it changes, the run starts again (covered text is never shown). */
+  hidden?: string;
 }
 
 export interface SearchRun {
@@ -54,6 +57,7 @@ export function useSearch(deps: SearchDeps) {
   const [run, setRun] = useState<SearchRun>(IDLE);
   /** Starts the run still waiting for its debounce; null when none is waiting. */
   const pending = useRef<(() => void) | null>(null);
+  const hidden = deps.hidden ?? '';
 
   useEffect(() => {
     const q = query.trim();
@@ -109,7 +113,7 @@ export function useSearch(deps: SearchDeps) {
       if (pending.current === start) pending.current = null;
       ac.abort();
     };
-  }, [query]);
+  }, [query, hidden]);
 
   /** Starts a run still waiting for its debounce right away (Enter). True if there was one. */
   const flush = useCallback(() => {

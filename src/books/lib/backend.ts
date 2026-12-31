@@ -1,15 +1,17 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/lib/backend.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
+// Changed for Marknest: import paths, and covers (optional: listMasks and the rest).
 import type {
   Annotation,
   AnnotationPatchInput,
   BookEntry,
   ImportResult,
   Location,
+  Mask,
   NewAnnotationInput,
   NewThoughtInput,
+  PdfBox,
   RelocateResult,
   Thought,
   ThoughtPatchInput,
@@ -53,6 +55,15 @@ export interface Backend {
   deleteThought(id: string): Promise<void>;
   setThoughtAutoLabels(id: string, section: string | null, snippet: string): Promise<Thought>;
   confirm(message: string, opts: ConfirmOptions): Promise<boolean>;
+  /**
+   * Optional (Obsidian, Marknest): covers, areas of a PDF page hidden in practice mode (model/types.ts Mask). Without
+   * them the reader offers no Cover tool. A delete is undone by restoreMask (the same id and creation date).
+   */
+  listMasks?(bookId: string): Promise<Mask[]>;
+  createMask?(input: { bookId: string; page: number; box: PdfBox }): Promise<Mask>;
+  updateMask?(id: string, box: PdfBox): Promise<Mask>;
+  deleteMask?(id: string): Promise<void>;
+  restoreMask?(m: Mask & { bookId: string }): Promise<Mask>;
   /**
    * True when updateAnnotation honours `quote` (Obsidian), so a merged highlight keeps its id. Desktop's
    * store ignores it: a merge there creates the union as a new highlight.

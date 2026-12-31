@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/test/fakeRenderer.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, a box's picture (boxPicture), and the live selection a test sets (selection).
+// Changed for Marknest: import paths, a box's picture (boxPicture), the live selection a test sets (selection), and Cover mode and
+// practice mode's covered areas (coverMode, emitCover, hidden).
 import { vi } from 'vitest';
 import { pdfLocation } from '../../src/books/model/location';
 
@@ -41,6 +42,15 @@ export const fake = {
   emitText(placed: unknown) {
     for (const l of [...this.textListeners]) l(placed);
   },
+  /** Marknest: the last Cover mode the reader asked for (setCoverMode). */
+  coverMode: false,
+  /** Marknest: the open renderers' cover listeners: `emitCover` plays the user drawing a cover in Cover mode. */
+  coverListeners: new Set<(drawn: unknown) => void>(),
+  emitCover(drawn: unknown) {
+    for (const l of [...this.coverListeners]) l(drawn);
+  },
+  /** Marknest: the last covered areas the reader gave (setHiddenAreas). */
+  hidden: null as ReadonlyMap<number, readonly unknown[]> | null,
 };
 
 const off = () => () => {};
@@ -145,6 +155,18 @@ export class FakePdfRenderer {
   /** Where a moved text box sits: offset 42 stands for "the text nearest its top left". */
   textBoxLocation(page: number, box: { x: number; y: number; w: number; h: number }) {
     return pdfLocation({ page, start: 42, end: 42, y: box.y, box });
+  }
+  setCoverMode(on: boolean) {
+    fake.coverMode = on;
+  }
+  onCoverDrawn = (cb: (drawn: unknown) => void) => {
+    fake.coverListeners.add(cb);
+    return () => {
+      fake.coverListeners.delete(cb);
+    };
+  };
+  setHiddenAreas(areas: ReadonlyMap<number, readonly unknown[]> | null) {
+    fake.hidden = areas;
   }
   textBoxLayer(page: number) {
     if (page < 1 || page > this.pageCount()) return null;

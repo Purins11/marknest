@@ -4,7 +4,9 @@
 // Changed for Marknest: import paths, the text shown when a change can't be saved, the log names, the index key of a missing book,
 // parseIndex, parseBookFile, localDay and ORPHAN exported (for the import from Readside), and a swept book whose PDF or EPUB
 // is still at its path not reported (another device's book: the index is each device's own), and onChange says whether a change
-// came from the book's file on disk (the book notes wait longer for another device's); flush waits on promises only; type assertions TypeScript does not need are gone; timers are the window's (window.setTimeout and the like).
+// came from the book's file on disk (the book notes wait longer for another device's); flush waits on promises only; type assertions TypeScript does not need are gone; timers are the window's (window.setTimeout and the like);
+// a cover's id has its owner too (masks).
+import { masksOf } from '../lib/covers';
 import { parseLocation, spotOf } from '../model/location';
 import { displayTitle } from '../model/titles';
 import type { BookEntry } from '../model/types';
@@ -1147,6 +1149,7 @@ export class BookStore {
   private track(f: BookFile): void {
     for (const a of f.annotations) this.owners.set(a.id, f.book.id);
     for (const t of f.thoughts) this.owners.set(t.id, f.book.id);
+    for (const m of masksOf(f)) this.owners.set(m.id, f.book.id);
   }
 
   private emit(bookId: string, fromDisk = false): void {

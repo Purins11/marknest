@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/toolbar/icons.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: practice mode's icon (PracticeIcon).
+// Changed for Marknest: practice mode's icon (PracticeIcon), and Cover mode's (CoverIcon).
 import type { SVGProps } from 'react';
 
 /** 16px line icons in currentColor; always decorative (the button carries the name). */
@@ -76,5 +76,13 @@ export const CloseIcon = () => <Svg><path d="m4 4 8 8M12 4l-8 8" /></Svg>;
 export const FocusIcon = () => (
   <Svg>
     <path d="M2.75 6V3.5a.75.75 0 0 1 .75-.75H6M10 2.75h2.5a.75.75 0 0 1 .75.75V6M13.25 10v2.5a.75.75 0 0 1-.75.75H10M6 13.25H3.5a.75.75 0 0 1-.75-.75V10" />
+  </Svg>
+);
+
+/** Cover mode (Marknest): a dashed area with a band painted over part of it. */
+export const CoverIcon = () => (
+  <Svg>
+    <rect x="2.5" y="3.5" width="11" height="9" rx="1" strokeDasharray="2 1.6" />
+    <rect x="4.5" y="6.5" width="7" height="3" rx="0.5" fill="currentColor" stroke="none" />
   </Svg>
 );

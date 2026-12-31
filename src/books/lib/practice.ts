@@ -1,4 +1,4 @@
-// Marknest: practice mode on a PDF's text boxes.
+// Marknest: practice mode on a PDF's text boxes and covers (lib/covers.ts).
 import type { PdfBox } from '../model/types';
 
 /**

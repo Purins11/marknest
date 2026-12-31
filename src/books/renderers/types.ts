@@ -1,7 +1,7 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/renderers/types.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and a box's picture (boxPicture).
+// Changed for Marknest: import paths, a box's picture (boxPicture), and Cover mode and practice mode's covered areas.
 import type { Color, Location, OutlineEntry, PdfBox } from '../model/types';
 
 export interface SelectionInfo {
@@ -199,5 +199,17 @@ export interface RendererAdapter {
    * the text nearest its top left, with the box): for a box moved or resized. Null for a page it doesn't have.
    */
   textBoxLocation?(page: number, box: PdfBox): Location | null;
+  /**
+   * Optional (PDF only, Marknest): Cover mode. While on, a drag on a page draws a cover, and the next drag another;
+   * off, pages select and scroll as always. Turning it off drops a cover being drawn.
+   */
+  setCoverMode?(on: boolean): void;
+  /** Optional (PDF only, Marknest): a cover was drawn in Cover mode: its page and box (page fractions). */
+  onCoverDrawn?(cb: (drawn: { page: number; box: PdfBox }) => void): Unsubscribe;
+  /**
+   * Optional (PDF only, Marknest): practice mode's covered areas by page (null: none). The page text under them
+   * can't be selected or copied, and search neither finds it nor shows it in another hit's snippet.
+   */
+  setHiddenAreas?(areas: ReadonlyMap<number, readonly PdfBox[]> | null): void;
   close(): void;
 }

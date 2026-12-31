@@ -1,0 +1,206 @@
+/*
+ * Covers on PDF pages (Marknest; CoverLayer.tsx) and Cover mode. A cover sits in its page's text-box layer, under
+ * the text boxes. Out of practice it is a faint dashed frame that takes no pointer: the page under it reads and
+ * selects as ever; only its small numbered label (and, once chosen, its tools) can be pressed. In practice mode it
+ * is painted over, opaque: nothing of the page under it shows through.
+ */
+
+/* Cover mode: a drag on a page draws a cover (crosshair, no text selection, no touch scroll on the pages). */
+.pdf-scroller[data-cover-mode] .pdf-page,
+.pdf-scroller[data-cover-mode] .pdf-page .textLayer,
+.pdf-scroller[data-cover-mode] .pdf-page .textLayer :is(span, br) { cursor: crosshair; }
+.pdf-scroller[data-cover-mode] .pdf-page { touch-action: none; }
+.pdf-scroller[data-cover-mode] .textLayer,
+.pdf-scroller[data-cover-mode] .textLayer * { user-select: none; -webkit-user-select: none; }
+.pdf-page .box-draft.is-cover {
+  border: 1.5px dashed #6b7280;
+  background: rgba(107, 114, 128, 0.12);
+}
+
+/* Practice mode: the page's text under a covered area can't be selected (PdfRenderer marks it). */
+.pdf-page .textLayer .is-hidden-text { user-select: none; -webkit-user-select: none; }
+
+.pdf-cover {
+  position: absolute;
+  z-index: -1;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: max(1px, calc(var(--scale-factor, 1) * 1px)) dashed rgba(107, 114, 128, 0.55);
+  border-radius: 2px;
+}
+.pdf-cover.is-selected,
+.pdf-cover.is-moving {
+  z-index: 2;
+  border-style: solid;
+  border-color: var(--interactive-accent, #378add);
+  background: color-mix(in srgb, var(--interactive-accent, #378add) 8%, transparent);
+}
+
+/* Its label: a small number on its top left corner, the only part that takes the pointer. */
+.pdf-cover-label {
+  all: unset;
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-35%, -55%);
+  box-sizing: border-box;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-interface, system-ui, sans-serif);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: #4b5563;
+  background: #fff;
+  border: 1px solid rgba(107, 114, 128, 0.6);
+  border-radius: 8px;
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+.pdf-cover-label:hover { border-color: #4b5563; }
+.pdf-cover-label[aria-pressed='true'] {
+  color: #fff;
+  background: var(--interactive-accent, #378add);
+  border-color: var(--interactive-accent, #378add);
+}
+.pdf-cover-label:focus-visible {
+  outline: 2px solid var(--interactive-accent, #378add);
+  outline-offset: 1px;
+}
+
+/* Its tools, once chosen: Delete on a bar above it, a grip on its top edge, a corner that resizes. */
+.pdf-cover-bar {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 12px);
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  background: var(--background-primary, #fff);
+  border: 1px solid var(--background-modifier-border, rgba(0, 0, 0, 0.15));
+  border-radius: 8px;
+  box-shadow: var(--shadow-s, 0 2px 8px rgba(0, 0, 0, 0.15));
+  pointer-events: auto;
+}
+.pdf-cover-bar.is-below { bottom: auto; top: calc(100% + 12px); }
+.pdf-cover-delete,
+.pdf-cover-grip,
+.pdf-cover-resize {
+  all: unset;
+  box-sizing: border-box;
+  pointer-events: auto;
+  touch-action: none;
+}
+.pdf-cover-delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  border-radius: 5px;
+  color: var(--text-muted, #666);
+  cursor: pointer;
+}
+.pdf-cover-delete:hover { color: var(--text-error, #c0392b); background: var(--background-modifier-hover, rgba(0, 0, 0, 0.06)); }
+.pdf-cover-grip {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 14px;
+  color: #fff;
+  fill: currentColor;
+  background: var(--interactive-accent, #378add);
+  border-radius: 5px 5px 0 0;
+  cursor: move;
+}
+.pdf-cover-resize {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  background: #fff;
+  border: 2px solid var(--interactive-accent, #378add);
+  border-radius: 2px;
+  cursor: nwse-resize;
+}
+:is(.pdf-cover-delete, .pdf-cover-grip, .pdf-cover-resize):focus-visible {
+  outline: 2px solid var(--interactive-accent, #378add);
+  outline-offset: 1px;
+}
+
+/* Practice mode: the whole cover is its button. Covered, it is painted over (opaque) with its number. */
+.pdf-cover.is-practice {
+  pointer-events: auto;
+}
+.pdf-cover.is-covered {
+  background: #d5d9e0;
+  border: max(1px, calc(var(--scale-factor, 1) * 1px)) solid #8b93a1;
+}
+.pdf-cover.is-revealed {
+  border: max(1px, calc(var(--scale-factor, 1) * 1px)) dashed #6b7280;
+}
+.pdf-cover-answer {
+  all: unset;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+.pdf-cover-answer:focus-visible {
+  outline: 2px solid var(--interactive-accent, #378add);
+  outline-offset: 2px;
+}
+.pdf-cover-number {
+  font-family: var(--font-interface, system-ui, sans-serif);
+  font-size: max(9px, calc(var(--scale-factor, 1) * 10px));
+  font-weight: 600;
+  line-height: 1;
+  color: #4b5563;
+  overflow: hidden;
+}
+
+/* A finger needs more than a small label or a one-word cover: the target reaches 40px around it. */
+@media (pointer: coarse) {
+  .pdf-cover-label::after,
+  .pdf-cover-answer::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 40px);
+    height: max(100%, 40px);
+    transform: translate(-50%, -50%);
+  }
+  .pdf-cover-delete { width: 36px; height: 34px; }
+  .pdf-cover-grip { width: 40px; height: 20px; }
+  .pdf-cover-resize { width: 20px; height: 20px; right: -10px; bottom: -10px; }
+}
+
+@media (forced-colors: active) {
+  .pdf-cover { border-color: CanvasText; }
+  .pdf-cover.is-covered { background: Canvas; forced-color-adjust: none; border-color: CanvasText; }
+  .pdf-cover-number { color: CanvasText; }
+  .pdf-cover-label { border-color: ButtonText; }
+}

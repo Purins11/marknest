@@ -28,6 +28,8 @@ export type ReaderCommand =
   | 'showAllAnswers'
   /** Practice mode: every answer covered (Marknest). No key maps to it. */
   | 'hideAllAnswers'
+  /** Cover mode on a PDF (Marknest): on or off. No key maps to it; a command runs it. */
+  | 'toggleCover'
   /** Leaves focus mode. No key maps to it: a host runs it (Obsidian: an Esc pressed outside the reader). */
   | 'leaveFocus';
 

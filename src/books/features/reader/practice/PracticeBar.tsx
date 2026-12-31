@@ -3,7 +3,7 @@ import { CloseIcon } from '../toolbar/icons';
 import './practice.css';
 
 export interface PracticeBarProps {
-  /** How many boxes are covered, of how many. */
+  /** How many text boxes and covers are covered, of how many. */
   hidden: number;
   total: number;
   onShowAll: () => void;
@@ -16,7 +16,7 @@ export interface PracticeBarProps {
  * too: that practice is on, how many answers are covered, Show all, Hide all, and × to stop.
  */
 export function PracticeBar({ hidden, total, onShowAll, onHideAll, onStop }: PracticeBarProps) {
-  const count = total === 0 ? 'No text boxes' : `${hidden} of ${total} hidden`;
+  const count = total === 0 ? 'Nothing to hide' : `${hidden} of ${total} hidden`;
   return (
     <div className="practice-bar" role="group" aria-label="Practice">
       <span className="practice-name">Practice</span>

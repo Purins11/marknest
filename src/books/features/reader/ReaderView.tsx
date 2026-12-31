@@ -3,10 +3,13 @@
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, the container name in a comment, the notebook's back button (onBack), a PDF box's Copy image and Copy text (copied right after boxing, with copyBoxOnDraw),
 // no page menu on a touch long-press (the selection and its handles come first), and Copy quote with link under the popover's …; a reload of the thoughts is let run on its own (void); timers are the window's (window.setTimeout and the like); in a popout window its nodes, selection and listeners are that window's (lib/dom.ts); a text box's text size, the last one chosen kept on this device for the next box; a PDF highlight's part on the next
-// page is in what it copies and translates (fullQuote); practice mode on a PDF's text boxes (lib/practice.ts).
+// page is in what it copies and translates (fullQuote); practice mode on a PDF's text boxes (lib/practice.ts); covers, drawn in Cover
+// mode and hidden in practice mode with the text boxes (cover/).
 import { asNode, asElement, asHTMLElement } from '../../../lib/dom';
 import { answerNumbers, type PracticeView } from '../../lib/practice';
 import { PracticeBar } from './practice/PracticeBar';
+import { CoverLayer } from './cover/CoverLayer';
+import { useCovers } from './cover/useCovers';
 import { STORAGE } from '../../../names';
 import { readDevice, writeDevice } from '../../lib/deviceStorage';
 import { backend } from '../../lib/backend';
@@ -19,7 +22,7 @@ import { boxOf, isBlankBox, pageLocation, parseLocation, pdfLocation, spotOf, st
 import { fullQuote, plainQuote, quoteWithLink } from '../../lib/quote';
 import { copyImage } from '../../../lib/copyImage';
 import { bookDisplayTitle } from '../../model/titles';
-import type { Annotation, Book, BoxAs, Color, Location, PdfBox, TextBoxSize, Thought, ThoughtSource } from '../../model/types';
+import type { Annotation, Book, BoxAs, Color, Location, Mask, PdfBox, TextBoxSize, Thought, ThoughtSource } from '../../model/types';
 import { stepZoom } from '../../renderers/pdf/zoom';
 import type { SelectionInfo, TextPlacement } from '../../renderers/types';
 import { isTextBox, isTextBoxSize, TEXT_BOX_COLOR, textBoxOf } from '../../lib/textBoxes';
@@ -278,6 +281,16 @@ export function ReaderView({
     reload: reloadThoughts,
     setAutoLabels: setThoughtAutoLabels,
   } = useThoughts(book.id);
+  // Marknest: the book's covers (PDF), areas hidden in practice mode.
+  const {
+    covers,
+    available: canCover,
+    create: createCover,
+    place: placeCoverRaw,
+    remove: removeCover,
+    restore: restoreCoverRaw,
+    reload: reloadCovers,
+  } = useCovers(book.id, book.format === 'pdf');
   // The notes hub wrote this book's thoughts, or (fork) another device's changes were merged into the book:
   // read them again (an editor with unsaved text keeps its own).
   const seenEdits = useRef(externalEdits);
@@ -286,7 +299,8 @@ export function ReaderView({
     seenEdits.current = externalEdits;
     void reloadThoughts();
     reloadAnnotations().catch(() => {});
-  }, [externalEdits, reloadThoughts, reloadAnnotations]);
+    reloadCovers().catch(() => {});
+  }, [externalEdits, reloadThoughts, reloadAnnotations, reloadCovers]);
   // The first thought ever made retires the first-run hint for good (on this device), whichever way it was made.
   const createThought = useCallback(
     async (input: Parameters<typeof createThoughtRaw>[0]) => {
@@ -355,6 +369,8 @@ export function ReaderView({
     setTextMode,
     textBoxLayer,
     textBoxLocation,
+    setCoverMode,
+    setHiddenAreas,
     pageWidth,
     epubFraction,
     status: openStatus,
@@ -376,6 +392,7 @@ export function ReaderView({
     onInternalLink: (to) => internalLink.current(to),
     onBoxDrawn: (box) => boxDrawn.current(box),
     onTextPlaced: (placed) => textPlaced.current(placed),
+    onCoverDrawn: (drawn) => coverDrawn.current(drawn),
   });
   /** An internal link (EPUB) jumps like any other navigation; set once jumpTo exists. */
   const internalLink = useRef<(to: Location) => void>(() => {});
@@ -383,6 +400,8 @@ export function ReaderView({
   const boxDrawn = useRef<(box: SelectionInfo) => void>(() => {});
   /** A text box placed in Text mode (fork) is written in at once; set with Text mode below. */
   const textPlaced = useRef<(placed: TextPlacement) => void>(() => {});
+  /** A cover drawn in Cover mode (Marknest) is saved; set with Cover mode below. */
+  const coverDrawn = useRef<(drawn: { page: number; box: PdfBox }) => void>(() => {});
 
   // ---- side panels: the reading column keeps its minimum width (fitPanels) ----
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -738,6 +757,7 @@ export function ReaderView({
       setPopover(null);
       closeCardRef.current();
       setTextModeWanted(false);
+      setCoverModeWanted(false);
     }
     setBoxModeWanted(!boxMode);
   };
@@ -754,6 +774,7 @@ export function ReaderView({
   const togglePractice = () => {
     if (!practice) {
       setTextModeWanted(false);
+      setCoverModeWanted(false);
       setPopover(null);
     }
     setRevealed(new Set());
@@ -766,8 +787,36 @@ export function ReaderView({
       setPopover(null);
       closeCardRef.current();
       setBoxModeWanted(false);
+      setCoverModeWanted(false);
     }
     setTextModeWanted(!textMode);
+  };
+  // ---- Cover mode (PDF, Marknest): the toolbar's Cover button, then each drag on a page draws a cover, to be hidden in
+  // practice mode. It stays on for the next one; the button again, or Esc, stops it. Not while practising.
+  const [coverModeWanted, setCoverModeWanted] = useState(false);
+  const coverMode = coverModeWanted && canBox && canCover && !practice;
+  useEffect(() => setCoverMode(coverMode), [coverMode, setCoverMode]);
+  const toggleCoverMode = () => {
+    if (!coverMode) {
+      setPopover(null);
+      closeCardRef.current();
+      setBoxModeWanted(false);
+      setTextModeWanted(false);
+    }
+    setCoverModeWanted(!coverMode);
+  };
+  coverDrawn.current = ({ page, box }) => {
+    // Only in Cover mode (never while practising): a late drag of a mode just left draws nothing.
+    if (!coverMode) return;
+    createCover(page, box).catch((e) => setProblem(String(e)));
+  };
+  const placeCover = async (m: Mask, box: PdfBox) => {
+    try {
+      await placeCoverRaw(m.id, box);
+    } catch (e) {
+      setProblem(String(e));
+      throw e;
+    }
   };
   const [textDraft, setTextDraft] = useState<TextBoxDraft | null>(null);
   const textDraftKey = useRef(0);
@@ -822,8 +871,11 @@ export function ReaderView({
     [thoughts],
   );
   const marginThoughts = useMemo(() => (textBoxes.length ? thoughts.filter((t) => !textBoxOf(t)) : thoughts), [thoughts, textBoxes]);
-  /** Practice mode: each box's number, and what shows it or covers it. */
-  const answerNo = useMemo(() => answerNumbers(textBoxes.map((b) => ({ id: b.thought.id, page: b.page, box: b.box }))), [textBoxes]);
+  /** Practice mode: each box's and cover's number (one reading order), and what shows it or covers it. */
+  const answerNo = useMemo(
+    () => answerNumbers([...textBoxes.map((b) => ({ id: b.thought.id, page: b.page, box: b.box })), ...covers.map((m) => ({ id: m.id, page: m.page, box: m.box }))]),
+    [textBoxes, covers],
+  );
   const toggleAnswer = useCallback((id: string) => {
     setRevealed((r) => {
       const next = new Set(r);
@@ -839,6 +891,16 @@ export function ReaderView({
     [practice, answerNo, revealed],
   );
   const hiddenCount = practice ? [...answerNo.keys()].filter((id) => !revealed.has(id)).length : 0;
+  const coverPractice = useMemo(() => (practice ? { revealed, onToggle: toggleAnswer } : null), [practice, revealed, toggleAnswer]);
+  /** Practice mode's covered areas, by page: the page text under them can't be selected, copied or found. */
+  const hiddenAreas = useMemo(() => {
+    if (!practice) return null;
+    const byPage = new Map<number, PdfBox[]>();
+    for (const m of covers) if (!revealed.has(m.id)) byPage.set(m.page, [...(byPage.get(m.page) ?? []), m.box]);
+    return byPage;
+  }, [practice, covers, revealed]);
+  useEffect(() => setHiddenAreas(hiddenAreas), [hiddenAreas, setHiddenAreas]);
+  const hiddenKey = useMemo(() => (hiddenAreas ? JSON.stringify([...hiddenAreas]) : ''), [hiddenAreas]);
   // One box per press of the button: drawn, it is saved (yellow, like a selection's first colour) and the
   // page selects text again. Planned like a selection (highlightRules), which always makes a new one.
   // Boxes are saved one after another, never dropped: a box drawn while the one before is still being
@@ -871,6 +933,10 @@ export function ReaderView({
     escapeBox.current = () => {
       if (textMode) {
         setTextModeWanted(false);
+        return true;
+      }
+      if (coverMode) {
+        setCoverModeWanted(false);
         return true;
       }
       if (!boxMode) return false;
@@ -1185,12 +1251,13 @@ export function ReaderView({
   const undoKey = useRef<(e: KeyboardEvent) => void>(() => {});
   useLayoutEffect(() => {
     undoKey.current = (e) => {
-      if ((!removedDraft && !deleted.value && !deletedHighlight.value) || e.defaultPrevented || e.repeat || e.isComposing) return;
+      if ((!removedDraft && !deleted.value && !deletedHighlight.value && !deletedCover.value) || e.defaultPrevented || e.repeat || e.isComposing) return;
       if (!modKey(e) || e.altKey || e.shiftKey || shortcutKey(e).toLowerCase() !== 'z') return;
       if (isEditable(e.target)) return;
       e.preventDefault();
       // The latest delete first, when a thought and a highlight both wait.
-      if (deletedHighlight.value && (lastDelete.current === 'highlight' || !deleted.value)) restoreHighlight(deletedHighlight.value);
+      if (deletedCover.value && (lastDelete.current === 'cover' || (!deleted.value && !deletedHighlight.value))) restoreCover(deletedCover.value);
+      else if (deletedHighlight.value && (lastDelete.current === 'highlight' || !deleted.value)) restoreHighlight(deletedHighlight.value);
       else if (deleted.value) restoreThought(deleted.value);
       else if (removedDraft) restoreDraft(removedDraft);
     };
@@ -1481,6 +1548,7 @@ export function ReaderView({
     goTo: (location: Location) => jumpTo(location),
     fromPage: () => currentPage ?? 1,
     format: placeFormat,
+    hidden: hiddenKey,
   };
 
   // Reader-wide shortcuts (spec §5.1). Bare keys never fire in a text field; ⌘ chords also work in
@@ -1506,6 +1574,7 @@ export function ReaderView({
     togglePractice: canBox ? togglePractice : undefined,
     showAllAnswers: practice ? showAllAnswers : undefined,
     hideAllAnswers: practice ? hideAllAnswers : undefined,
+    toggleCover: canBox && canCover ? toggleCoverMode : undefined,
     // Not a key of its own (readerCommand never returns it): the Obsidian view's scope runs it for an Esc
     // pressed with focus outside the reader. Offered only when that Esc would leave focus mode itself.
     leaveFocus: focus && !popover && !searchOpen ? () => setFocus(false) : undefined,
@@ -1634,7 +1703,19 @@ export function ReaderView({
   /** A deleted highlight or box, offered back by its "… deleted · Undo" toast, with the thoughts it held. */
   const deletedHighlight = useUndoToast<DeletedHighlight>();
   /** Which delete came last, for ⌘Z when a thought's and a highlight's toast both show. */
-  const lastDelete = useRef<'thought' | 'highlight'>('thought');
+  const lastDelete = useRef<'thought' | 'highlight' | 'cover'>('thought');
+  /** A deleted cover (Marknest), offered back by its "Cover deleted · Undo" toast. */
+  const deletedCover = useUndoToast<Mask>();
+  const deleteCover = (m: Mask) =>
+    attempt(async () => {
+      await removeCover(m.id);
+      lastDelete.current = 'cover';
+      deletedCover.show(m);
+    });
+  const restoreCover = (m: Mask) => {
+    deletedCover.dismiss();
+    attempt(() => restoreCoverRaw(m));
+  };
   /**
    * Deletes a highlight (or box), its thoughts keeping its place (the backend unlinks them in the same
    * write), and offers it back.
@@ -1786,6 +1867,8 @@ export function ReaderView({
           onToggleTextMode={canBox ? toggleTextMode : undefined}
           practice={practice}
           onTogglePractice={canBox ? togglePractice : undefined}
+          coverMode={coverMode}
+          onToggleCoverMode={canBox && canCover ? toggleCoverMode : undefined}
           unit={isEpub ? 'section' : 'page'}
           progress={progress}
         />
@@ -1886,6 +1969,9 @@ export function ReaderView({
                       onOpenBacklink={onOpenBacklink}
                       onHoverBacklink={onHoverBacklink}
                     />
+                  )}
+                  {canBox && canCover && (
+                    <CoverLayer layer={textBoxLayer} covers={covers} numbers={answerNo} practice={coverPractice} onPlace={placeCover} onDelete={deleteCover} />
                   )}
                   {canBox && (
                     <TextBoxLayer
@@ -2016,6 +2102,29 @@ export function ReaderView({
                 className="toast-undo-btn"
                 aria-keyshortcuts={ariaKeys('Meta+Z')}
                 onClick={() => deletedHighlight.value && restoreHighlight(deletedHighlight.value)}
+              >
+                Undo
+                <span className="key-hint" aria-hidden="true">
+                  {keyText('(⌘Z)')}
+                </span>
+              </button>
+            </p>
+          )}
+          {deletedCover.value && (
+            <p
+              className="toast info toast-undo"
+              onMouseEnter={() => deletedCover.hold('hover', true)}
+              onMouseLeave={() => deletedCover.hold('hover', false)}
+              onFocus={() => deletedCover.hold('focus', true)}
+              onBlur={() => deletedCover.hold('focus', false)}
+            >
+              Cover deleted
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                className="toast-undo-btn"
+                aria-keyshortcuts={ariaKeys('Meta+Z')}
+                onClick={() => deletedCover.value && restoreCover(deletedCover.value)}
               >
                 Undo
                 <span className="key-hint" aria-hidden="true">

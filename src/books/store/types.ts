@@ -1,8 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/store/types.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths.
-import type { Annotation, Book, Thought } from '../model/types';
+// Changed for Marknest: import paths, and covers (`masks`).
+import type { Annotation, Book, Mask, Thought } from '../model/types';
 
 /** `<root>/books/<bookId>.json`: everything the reader stores for one book (spec §5). */
 export interface BookFile {
@@ -15,6 +15,12 @@ export interface BookFile {
    * them back. Absent when nothing was deleted; other versions keep the field and ignore it.
    */
   deleted?: Tombstone[];
+  /**
+   * Marknest: the covers drawn on the book's PDF pages (model/types.ts Mask). Absent when there are none. A deleted
+   * one is a tombstone in `deleted`, as a highlight is. Versions without covers keep the field as it is and show
+   * nothing of it.
+   */
+  masks?: Mask[];
 }
 
 /** Fork: a deleted highlight or thought. `restoredAt`: an Undo brought it back (same id) after `at`. */

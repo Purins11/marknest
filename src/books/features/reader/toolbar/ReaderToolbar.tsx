@@ -1,9 +1,10 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/features/reader/toolbar/ReaderToolbar.tsx.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: practice mode's button (PDF: the text boxes covered, a tap shows one).
+// Changed for Marknest: practice mode's button (PDF: the text boxes covered, a tap shows one), and Cover mode's (each drag on
+// the page draws a cover, hidden in practice).
 import type { Zoom, ZoomState } from '../../../renderers/types';
-import { BoxIcon, PracticeIcon, TextBoxIcon, ContentsIcon, FocusIcon, LibraryIcon, NotebookIcon, PlusIcon, SearchIcon } from './icons';
+import { BoxIcon, CoverIcon, PracticeIcon, TextBoxIcon, ContentsIcon, FocusIcon, LibraryIcon, NotebookIcon, PlusIcon, SearchIcon } from './icons';
 import { PageNav } from './PageNav';
 import { ZoomControl } from './ZoomControl';
 import './toolbar.css';
@@ -50,6 +51,9 @@ export interface ReaderToolbarProps {
   /** Practice mode's button (PDF, Marknest: every text box covered until tapped) renders only with this. */
   practice?: boolean;
   onTogglePractice?: () => void;
+  /** Cover mode's button (PDF, Marknest: each drag on the page draws a cover, hidden in practice) renders only with this. */
+  coverMode?: boolean;
+  onToggleCoverMode?: () => void;
   /** Pages (PDF) or sections (EPUB: `§ 2 / 5`, no Fit Page). */
   unit?: 'page' | 'section';
   /** The fraction read (0–1) when the book says so itself (EPUB); otherwise page / pageCount. */
@@ -179,13 +183,27 @@ export function ReaderToolbar(p: ReaderToolbarProps) {
             <span className="tool-label">Text</span>
           </button>
         )}
+        {p.onToggleCoverMode && (
+          <button
+            type="button"
+            className="tool-btn cover-btn"
+            aria-label="Cover"
+            aria-pressed={!!p.coverMode}
+            title={p.practice ? 'Not While Practising' : p.coverMode ? 'Drag on the Page to Cover an Area, Again for the Next (Esc to Stop)' : 'Cover: Areas of the Page to Hide in Practice'}
+            disabled={!!p.practice}
+            onClick={p.onToggleCoverMode}
+          >
+            <CoverIcon />
+            <span className="tool-label">Cover</span>
+          </button>
+        )}
         {p.onTogglePractice && (
           <button
             type="button"
             className="tool-btn practice-btn"
             aria-label="Practice"
             aria-pressed={!!p.practice}
-            title={p.practice ? 'Practice: Text Boxes Hidden (Click to Stop)' : 'Practice: Hide the Text Boxes, Tap One to See It'}
+            title={p.practice ? 'Practice: Text Boxes and Covers Hidden (Click to Stop)' : 'Practice: Hide the Text Boxes and Covers, Tap One to See It'}
             onClick={p.onTogglePractice}
           >
             <PracticeIcon />

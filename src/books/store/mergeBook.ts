@@ -1,7 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/store/mergeBook.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: nothing.
+// Changed for Marknest: covers (`masks`) are joined by id as highlights are, and compared.
+import { masksOf } from '../lib/covers';
 import type { BookFile, Tombstone } from './types';
 
 /**
@@ -106,15 +107,19 @@ export function mergeBooks(mine: BookFile, theirs: BookFile): BookFile {
       if (t.anchorId === null || kept.has(t.anchorId) || !gone.has(t.anchorId)) return t;
       return { ...t, anchorId: null, location: placeOf.get(t.anchorId) ?? t.location };
     });
+  // Marknest: covers as highlights: by id, the newer `updatedAt`, a deleted one stays deleted.
+  const masks = join(masksOf(mine), masksOf(theirs), updated).filter((m) => !gone.has(m.id));
   const out: BookFile = { ...theirs, ...mine, book: mine.book, annotations, thoughts };
   if (deleted.length) out.deleted = deleted;
   else delete out.deleted;
+  if (masks.length) out.masks = masks;
+  else delete out.masks;
   return JSON.parse(JSON.stringify(out)) as BookFile;
 }
 
-/** Same highlights, thoughts and tombstones (order and key order aside); the book record is not compared. */
+/** Same highlights, thoughts, covers and tombstones (order and key order aside); the book record is not compared. */
 export function sameContent(a: BookFile, b: BookFile): boolean {
   const sorted = (xs: readonly unknown[]) => xs.map(stableJson).sort();
-  const key = (f: BookFile) => stableJson([sorted(f.annotations), sorted(f.thoughts), sorted(tombstonesOf(f))]);
+  const key = (f: BookFile) => stableJson([sorted(f.annotations), sorted(f.thoughts), sorted(tombstonesOf(f)), sorted(masksOf(f))]);
   return key(a) === key(b);
 }

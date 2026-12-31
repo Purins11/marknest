@@ -1,8 +1,8 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: src/lib/types.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: a text box's text size (TextBoxStyle.size), and a PDF highlight's part on the next page
-// (PdfLocationValue.next).
+// Changed for Marknest: a text box's text size (TextBoxStyle.size), a PDF highlight's part on the next page
+// (PdfLocationValue.next), and covers (Mask).
 export type Format = 'pdf' | 'epub' | 'txt' | 'md' | 'html';
 
 export const COLORS = ['yellow', 'green', 'blue', 'pink', 'purple'] as const;
@@ -226,4 +226,17 @@ export interface OutlineEntry {
   page: number | null;
   children: OutlineEntry[];
   at?: Location;
+}
+
+/**
+ * A cover (Marknest): an area of a PDF page drawn to be hidden in practice mode, over the page's own print (text,
+ * a figure). Only its place is kept: the page and its box as fractions of the page, as a boxed highlight's. Nothing
+ * under it is read or stored. Kept in the book file's `masks` (store/types.ts).
+ */
+export interface Mask {
+  id: string;
+  page: number; // 1-based
+  box: PdfBox;
+  createdAt: string;
+  updatedAt: string;
 }

@@ -3,7 +3,7 @@
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 // Changed for Marknest: import paths, the log names, a PDF box's picture (boxPicture), and the async work of a
 // re-anchor and of the last place's save is let run on its own (the renderer's callbacks return nothing); a re-anchored
-// PDF highlight found again on its own page keeps its part on the next page.
+// PDF highlight found again on its own page keeps its part on the next page; Cover mode and practice mode's covered areas.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { debounce } from '../../lib/debounce';
@@ -41,6 +41,8 @@ export interface ReaderRendererHandlers {
   onBoxDrawn?: (box: SelectionInfo) => void;
   /** A text box was placed in Text mode (PDF, fork). */
   onTextPlaced?: (placed: TextPlacement) => void;
+  /** A cover was drawn in Cover mode (PDF, Marknest). */
+  onCoverDrawn?: (drawn: { page: number; box: PdfBox }) => void;
 }
 
 export interface ReaderRenderer {
@@ -97,6 +99,10 @@ export interface ReaderRenderer {
   textBoxLayer: (page: number) => HTMLElement | null;
   /** Where a text box with this box sits (PDF, fork): its location; null for other formats or before open. */
   textBoxLocation: (page: number, box: PdfBox) => Location | null;
+  /** Cover mode on or off (PDF, Marknest; no-op for other formats); remembered for a later renderer. */
+  setCoverMode: (on: boolean) => void;
+  /** Practice mode's covered areas (PDF, Marknest); remembered for a later renderer. */
+  setHiddenAreas: (areas: ReadonlyMap<number, readonly PdfBox[]> | null) => void;
   /** Page 1's width at scale 1 once the book is open (the margin's 'off' rule); null before. */
   pageWidth: number | null;
   /**
@@ -171,6 +177,8 @@ export function useReaderRenderer(
   const activeHighlightRef = useRef<string | null>(null);
   const boxModeRef = useRef(false);
   const textModeRef = useRef(false);
+  const coverModeRef = useRef(false);
+  const hiddenRef = useRef<ReadonlyMap<number, readonly PdfBox[]> | null>(null);
   // Page-layout listeners. One renderer subscription forwards to all of them, and only while there is at
   // least one listener and an open renderer (the renderer skips its layout reads with no listener).
   const layoutListeners = useRef(new Set<(layout: PageLayout) => void>());
@@ -209,6 +217,8 @@ export function useReaderRenderer(
     r.setActiveHighlight(activeHighlightRef.current);
     r.setBoxMode?.(boxModeRef.current);
     r.setTextMode?.(textModeRef.current);
+    r.setCoverMode?.(coverModeRef.current);
+    r.setHiddenAreas?.(hiddenRef.current);
     let alive = true;
     /** The page count once open, kept for the close-time progress save (pageCount() is 0 after close). */
     let sectionCount = 0;
@@ -307,6 +317,7 @@ export function useReaderRenderer(
       r.onHighlightClick((hit) => handlersRef.current.onHighlightClick(hit)),
       r.onBoxDrawn?.((box) => handlersRef.current.onBoxDrawn?.(box)) ?? (() => {}),
       r.onTextPlaced?.((placed) => handlersRef.current.onTextPlaced?.(placed)) ?? (() => {}),
+      r.onCoverDrawn?.((drawn) => handlersRef.current.onCoverDrawn?.(drawn)) ?? (() => {}),
       // Only EPUB has internal links. With this subscriber the renderer reports the target and never
       // jumps itself, so a link goes through the reader's own jump path.
       r.onInternalLink?.((to) => handlersRef.current.onInternalLink?.(to)) ?? (() => {}),
@@ -486,6 +497,16 @@ export function useReaderRenderer(
     rendererRef.current?.setTextMode?.(on);
   }, []);
 
+  const setCoverMode = useCallback((on: boolean) => {
+    coverModeRef.current = on;
+    rendererRef.current?.setCoverMode?.(on);
+  }, []);
+
+  const setHiddenAreas = useCallback((areas: ReadonlyMap<number, readonly PdfBox[]> | null) => {
+    hiddenRef.current = areas;
+    rendererRef.current?.setHiddenAreas?.(areas);
+  }, []);
+
   const textBoxLayer = useCallback((page: number) => rendererRef.current?.textBoxLayer?.(page) ?? null, []);
   const textBoxLocation = useCallback((page: number, box: PdfBox) => rendererRef.current?.textBoxLocation?.(page, box) ?? null, []);
 
@@ -516,6 +537,8 @@ export function useReaderRenderer(
     setTextMode,
     textBoxLayer,
     textBoxLocation,
+    setCoverMode,
+    setHiddenAreas,
     pageWidth,
     epubFraction,
     status,

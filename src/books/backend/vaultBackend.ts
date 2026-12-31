@@ -1,9 +1,10 @@
 // Adapted from Readside (https://github.com/bilskyi/obsidian-readside), as changed in a personal fork
 // at commit 51f9634: obsidian/src/backend/vaultBackend.ts.
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
-// Changed for Marknest: import paths, and Marknest in what the user reads.
+// Changed for Marknest: import paths, Marknest in what the user reads, and covers (masks).
 import type { Backend, ConfirmOptions } from '../lib/backend';
 import { boxShownAs, isBoxAs } from '../lib/boxes';
+import { byPlace, isCoverBox, masksOf } from '../lib/covers';
 import { boxOf, isBlankBox, parseLocation, serializeLocation } from '../model/location';
 import { patchedTextBox, textBoxStyle } from '../lib/textBoxes';
 import {
@@ -14,8 +15,10 @@ import {
   type Color,
   type ImportResult,
   type Location,
+  type Mask,
   type NewAnnotationInput,
   type NewThoughtInput,
+  type PdfBox,
   type RelocateResult,
   type Thought,
   type ThoughtPatchInput,
@@ -64,7 +67,7 @@ export class VaultBackend implements Backend {
     return this.store.now().toISOString();
   }
 
-  private owner(kind: 'annotation' | 'thought', id: string): string {
+  private owner(kind: 'annotation' | 'thought' | 'cover', id: string): string {
     const bookId = this.store.ownerOf(id);
     if (!bookId) throw notFound(kind, id);
     return bookId;
@@ -336,5 +339,71 @@ export class VaultBackend implements Backend {
 
   confirm(message: string, opts: ConfirmOptions): Promise<boolean> {
     return this.deps.confirm(message, opts);
+  }
+
+  // ---- covers (Marknest) ----
+
+  /** In reading order (page, top, left). */
+  async listMasks(bookId: string): Promise<Mask[]> {
+    const f = await this.fileOrNull(bookId);
+    return f ? copy<Mask[]>(masksOf(f)).sort(byPlace) : [];
+  }
+
+  async createMask(input: { bookId: string; page: number; box: PdfBox }): Promise<Mask> {
+    if (!Number.isInteger(input.page) || input.page < 1) throw invalid('invalid page');
+    if (!isCoverBox(input.box)) throw invalid('invalid box');
+    const now = this.stamp();
+    const id = this.store.uuid();
+    const { x, y, w, h } = input.box;
+    return this.store.mutate(input.bookId, (f) => {
+      if (f.book.format !== 'pdf') throw invalid('covers are for PDF pages');
+      const m: Mask = { id, page: input.page, box: { x, y, w, h }, createdAt: now, updatedAt: now };
+      f.masks = [...masksOf(f), m];
+      return copy(m);
+    });
+  }
+
+  async updateMask(id: string, box: PdfBox): Promise<Mask> {
+    if (!isCoverBox(box)) throw invalid('invalid box');
+    const bookId = this.owner('cover', id);
+    const now = this.stamp();
+    const { x, y, w, h } = box;
+    return this.store.mutate(bookId, (f) => {
+      const list = masksOf(f);
+      const m = list.find((x) => x.id === id);
+      if (!m) throw notFound('cover', id);
+      m.box = { x, y, w, h };
+      m.updatedAt = now;
+      f.masks = list;
+      return copy(m);
+    });
+  }
+
+  async deleteMask(id: string): Promise<void> {
+    const bookId = this.owner('cover', id);
+    const now = this.stamp();
+    await this.store.mutate(bookId, (f) => {
+      const list = masksOf(f);
+      if (!list.some((m) => m.id === id)) throw notFound('cover', id);
+      const rest = list.filter((m) => m.id !== id);
+      if (rest.length) f.masks = rest;
+      else delete f.masks;
+      tombstone(f, id, now); // a merge with another device's copy doesn't bring it back
+    });
+  }
+
+  /** Undo of a delete: the same id, place and creation date; its tombstone is marked restored. */
+  async restoreMask(m: Mask & { bookId: string }): Promise<Mask> {
+    if (!Number.isInteger(m.page) || m.page < 1 || !isCoverBox(m.box)) throw invalid('invalid cover');
+    const now = this.stamp();
+    const { x, y, w, h } = m.box;
+    return this.store.mutate(m.bookId, (f) => {
+      const list = masksOf(f);
+      if (list.some((x) => x.id === m.id)) throw invalid(`cover ${m.id} already exists`);
+      const back: Mask = { id: m.id, page: m.page, box: { x, y, w, h }, createdAt: m.createdAt, updatedAt: now };
+      f.masks = [...list, back];
+      untombstone(f, m.id, now);
+      return copy(back);
+    });
   }
 }
