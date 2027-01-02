@@ -5,11 +5,11 @@
 // a phone makes room for the keyboard by shrinking the app; the visual viewport stays as it was), and the box clears
 // its height before measuring (the stylesheet's auto) instead of writing auto, through Obsidian's setCssStyles; in a popout window its nodes, selection and listeners are
 // that window's (lib/dom.ts); a box's text has a size (A− and A+ on its bar, next to the colours), its bar stays inside
-// what its scroller shows; practice mode covers every saved box until it is tapped (lib/practice.ts); a box's text is laid
+// what its scroller shows (placed again when the scroller scrolls or resizes) and is named without a tooltip; practice mode covers every saved box until it is tapped (lib/practice.ts); a box's text is laid
 // out at one size whatever the zoom and drawn scaled, and made smaller, for that box, when it doesn't fit (boxFit.ts).
 import { asNode } from '../../../../lib/dom';
 import { answerName, hiddenAnswerName } from '../../../lib/practice';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { movedBox, resizedBox, sameBox, steppedSize, TEXT_BOX_SCALE, TEXT_BOX_SIZE_NAMES, textParts, type TextBoxPlace } from '../../../lib/textBoxes';
 import { TEXT_LAYOUT_SCALE } from '../../../lib/textFit';
@@ -229,6 +229,8 @@ function TextBox({
   const shown = preview ?? box;
 
   const root = useRef<HTMLDivElement>(null);
+  // Marknest: the bar is named by a hidden label, not aria-label, which Obsidian shows as a tooltip over the box.
+  const barName = useId();
   const input = useRef<HTMLTextAreaElement>(null);
 
   // Marknest: its text as shown is fitted to the box (boxFit.ts): when the text, its size or the box changes, when
@@ -376,19 +378,31 @@ function TextBox({
 
   // Marknest: the bar starts at the box's left edge; past the right of what the scroller shows (a box near the
   // page's right edge, a zoomed page, a phone), it moves left as far as it has to, and no further than the left.
+  // Placed again after each drawing, and while it is shown, whenever the scroller scrolls or changes size (a
+  // sidebar opened, the window resized) or the bar does.
   const bar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    if (bar.current) placeBar(bar.current);
+  });
+  const barShown = editing && !!tools;
+  useEffect(() => {
     const el = bar.current;
     const scroller = el?.closest<HTMLElement>('.pdf-scroller');
-    if (!el || !scroller) return;
-    el.setCssStyles({ transform: '' });
-    const r = el.getBoundingClientRect();
-    const s = scroller.getBoundingClientRect();
-    const right = s.left + scroller.clientLeft + scroller.clientWidth - 4;
-    const left = s.left + scroller.clientLeft + 4;
-    const shift = Math.min(Math.max(0, r.right - right), Math.max(0, r.left - left));
-    if (shift > 0) el.setCssStyles({ transform: `translateX(${-shift}px)` });
-  });
+    if (!barShown || !el || !scroller) return;
+    const again = () => placeBar(el);
+    scroller.addEventListener('scroll', again, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(again) : null;
+    ro?.observe(scroller);
+    ro?.observe(el);
+    // The page is fitted to its scroller's new width a moment later, moving the box: looked at again then too.
+    const page = el.closest<HTMLElement>('.pdf-page');
+    if (page) ro?.observe(page);
+    if (root.current) ro?.observe(root.current);
+    return () => {
+      scroller.removeEventListener('scroll', again);
+      ro?.disconnect();
+    };
+  }, [barShown]);
 
   const style = { left: pct(shown.x), top: pct(shown.y), width: pct(shown.w), minHeight: pct(shown.h) };
   // The bar goes below a box at the very top of the page, where above would be off it.
@@ -429,7 +443,8 @@ function TextBox({
       )}
       {editing && tools && (
         <>
-          <div ref={bar} className={`pdf-tb-bar${barBelow ? ' is-below' : ''}`} role="toolbar" aria-label="Text box" onPointerDown={keepFocus}>
+          <div ref={bar} className={`pdf-tb-bar${barBelow ? ' is-below' : ''}`} role="toolbar" aria-labelledby={barName} onPointerDown={keepFocus}>
+            <span id={barName} className="visually-hidden">Text box</span>
             {COLORS.map((c) => (
               <button
                 key={c}
@@ -728,6 +743,24 @@ export function keepInView(box: HTMLElement, win: Window): number {
   delta = Math.round(delta);
   if (delta) scroller.scrollTop += delta;
   return delta;
+}
+
+/**
+ * Marknest: a box's bar starts at the box's left edge; past the right of what its scroller shows (a box near the
+ * page's right edge, a zoomed page, a phone), it moves left as far as it has to, and no further than the left.
+ * Returns how far it moved (px; left is +).
+ */
+export function placeBar(el: HTMLElement): number {
+  const scroller = el.closest<HTMLElement>('.pdf-scroller');
+  if (!scroller) return 0;
+  el.setCssStyles({ transform: '' });
+  const r = el.getBoundingClientRect();
+  const s = scroller.getBoundingClientRect();
+  const right = s.left + scroller.clientLeft + scroller.clientWidth - 4;
+  const left = s.left + scroller.clientLeft + 4;
+  const shift = Math.min(Math.max(0, r.right - right), Math.max(0, r.left - left));
+  if (shift > 0) el.setCssStyles({ transform: `translateX(${-shift}px)` });
+  return Math.max(0, shift);
 }
 
 /** The nearest ancestor that scrolls up and down; null when none does. */

@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../src/books/renderers/pdf/PdfRenderer', async () => ({ PdfRenderer: (await import('./fakeRenderer')).FakePdfRenderer }));
 
 import { __math, __setPdfJs, type App, type TFile } from 'obsidian';
-import { keepInView } from '../../src/books/features/reader/textBox/TextBoxLayer';
+import { keepInView, placeBar } from '../../src/books/features/reader/textBox/TextBoxLayer';
 import * as bodySaves from '../../src/books/features/notebook/bodySaves';
 import { backend, setBackend } from '../../src/books/lib/backend';
 import { pdfLocation, serializeLocation } from '../../src/books/model/location';
@@ -260,10 +260,35 @@ describe('a saved text box’s tools (PDF, fork, stage 2)', () => {
     expect(within(bar).getByRole('button', { name: 'Delete text box' })).toBeTruthy();
     expect(within(box).getByRole('button', { name: 'Move text box' })).toBeTruthy();
     expect(within(box).getByRole('button', { name: 'Resize text box' })).toBeTruthy();
+    // Marknest: named without aria-label, which Obsidian would show as a tooltip over the box.
+    expect(bar.hasAttribute('aria-label')).toBe(false);
     act(() => (document.activeElement as HTMLElement).blur());
     expect(within(box).queryByRole('toolbar')).toBeNull();
     const input = await place(pdfLocation({ page: 1, start: 0, end: 0, y: 0.5, box: { x: 0.1, y: 0.5, w: 0.3, h: 0.03 } }));
     expect(within(input.closest<HTMLElement>('.pdf-tb')!).queryByRole('toolbar')).toBeNull();
+  });
+
+  it('the bar is placed again when its scroller scrolls or changes size, not only when the box is drawn (Marknest)', async () => {
+    const first = await openWalden();
+    await backend().createThought({ bookId: idOf(first.view), body: 'a box', location: AT, textBox: { color: 'yellow' } });
+    await reopen(first.view, first.file);
+    const saved = await screen.findByRole('button', { name: 'Text box: a box' });
+    // The reader's scroller (the fake renderer has none): the layer's parent.
+    const scroller = saved.closest<HTMLElement>('.tb-layer')!.parentElement!;
+    scroller.classList.add('pdf-scroller');
+    fireEvent.click(saved);
+    const input = await screen.findByRole('textbox', { name: 'Text box' });
+    const bar = within(input.closest<HTMLElement>('.pdf-tb')!).getByRole('toolbar', { name: 'Text box' });
+    let left = 100;
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 600));
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 800 });
+    vi.spyOn(bar, 'getBoundingClientRect').mockImplementation(() => new DOMRect(left, 0, 300, 30));
+    fireEvent.scroll(scroller);
+    expect(bar.style.transform).toBe('');
+    // Scrolled (or the pane narrowed) so the bar's right is 100 px past the scroller's: it moves left.
+    left = 600;
+    fireEvent.scroll(scroller);
+    expect(bar.style.transform).toBe('translateX(-104px)');
   });
 
   it('a colour on the bar recolours the box and is saved; writing goes on', async () => {
@@ -527,6 +552,31 @@ describe('formulas in a text box (PDF, fork, stage 3)', () => {
     const { button } = await shown('above\n$$y^2$$\nbelow');
     await new Promise((r) => setTimeout(r, 30));
     expect(button.textContent).toBe('above\n$$y^2$$\nbelow');
+  });
+});
+
+describe('a text box’s bar stays inside what its scroller shows (Marknest)', () => {
+  function scene(barLeft: number, barWidth: number) {
+    const scroller = document.createElement('div');
+    scroller.className = 'pdf-scroller';
+    const bar = document.createElement('div');
+    scroller.appendChild(bar);
+    document.body.appendChild(scroller);
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 600));
+    Object.defineProperty(scroller, 'clientWidth', { value: 783 });
+    vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(new DOMRect(barLeft, 0, barWidth, 30));
+    return bar;
+  }
+  afterEach(() => document.querySelectorAll('.pdf-scroller').forEach((e) => e.remove()));
+
+  it('moves left as far as it has to, past the scrollbar too, and no further than the left', () => {
+    expect(placeBar(scene(100, 300))).toBe(0);
+    // Its right at 850; what can be seen ends at 783 − 4 (the scrollbar is not).
+    const bar = scene(550, 300);
+    expect(placeBar(bar)).toBe(850 - 779);
+    expect(bar.style.transform).toBe('translateX(-71px)');
+    // Wider than what can be seen: its left stays at 4.
+    expect(placeBar(scene(200, 900))).toBe(196);
   });
 });
 
