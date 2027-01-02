@@ -5,7 +5,7 @@
 // at a view's close, at quit and at unload, and the settings' changes) as a class of its own that watches the store as the
 // reader does. A change synced from another device waits longer (and, for a PDF, for that device's box pictures); a book
 // without highlights or thoughts gets a note only when it is asked for; this device's box pictures are tidied after a
-// note is written, at start and when a box's grace period is over (boxImages.ts); they move with the notes folder; timers are the window's (window.setTimeout and the like).
+// note is written, at start and when a box's grace period is over (boxImages.ts); they move with the notes folder (unless they have a folder of their own), and to a folder of their own when one is chosen; timers are the window's (window.setTimeout and the like).
 import { TFile, type App, type Plugin, type TAbstractFile } from 'obsidian';
 import { BoxImages, boxImagesFolder, ensureFolders, type BoxImage, type BoxImageStorage } from '../boxImages/boxImages';
 import { renderBoxes } from '../boxImages/render';
@@ -36,6 +36,8 @@ export interface BookNotesSettings {
   enabled(): boolean;
   /** The book notes folder in use (normalised, and one that can be used). */
   folder(): string;
+  /** The box pictures' folder in use (normalised, and one that can be used); default: the notes folder's `Marknest images`. */
+  picturesFolder?(): string;
 }
 
 export interface BookNotesDeps {
@@ -106,6 +108,7 @@ export class BookNotes implements StoreWatcher {
     this.pictures = new BoxImages({
       app: deps.app,
       folder: () => deps.settings.folder(),
+      picturesFolder: () => this.picturesFolder(),
       readBookFile: async (id) => {
         const path = this.store?.bookPath(id);
         return path && (await adapter.exists(path)) ? adapter.read(path) : null;
@@ -224,11 +227,34 @@ export class BookNotes implements StoreWatcher {
     for (const id of ids) if (store.hasBook(id)) this.scheduler.touch(id);
   }
 
-  /** The book notes folder changes: the notes in `from` move to `to` now, and the box pictures with them. */
+  /**
+   * The book notes folder changes (the setting already says `to`): the notes in `from` move to `to` now, and the box
+   * pictures with them, unless they have a folder of their own.
+   */
   async moveFolder(from: string, to: string): Promise<{ moved: number; stayed: number }> {
     const moved = await this.writer.move(from, to);
-    await this.movePictures(from, to);
+    if (this.picturesFolder() === boxImagesFolder(to)) await this.writer.linksMoving(to, () => this.movePictures(boxImagesFolder(from), boxImagesFolder(to)));
     return moved;
+  }
+
+  /**
+   * The box pictures' folder changes from `from` to `to` (the setting already says `to`; both pictures folders): the
+   * pictures move there now, unless `to` is there already. Resolves to whether they moved (false: none to move,
+   * `to` there already, or the move failed; the pictures then stay in `from`).
+   */
+  async movePicturesFolder(from: string, to: string): Promise<boolean> {
+    const folder = this.deps.settings.folder();
+    const moved = await this.writer.linksMoving(folder, () => this.movePictures(from, to));
+    // Each note is written again shortly, with its pictures where they are now: links Obsidian was told not to
+    // update are right again too.
+    const store = this.store;
+    if (moved && store && this.deps.settings.enabled()) for (const id of await this.writer.booksIn(folder)) if (store.hasBook(id)) this.scheduler.touch(id);
+    return moved;
+  }
+
+  /** The box pictures' folder in use. */
+  private picturesFolder(): string {
+    return this.deps.settings.picturesFolder?.() ?? boxImagesFolder(this.deps.settings.folder());
   }
 
   // ---- inside ----
@@ -327,18 +353,20 @@ export class BookNotes implements StoreWatcher {
     }
   }
 
-  /** The pictures folder from the notes folder `from` to `to`, unless `to` has one already (then each stays where it is). */
-  private async movePictures(from: string, to: string): Promise<void> {
+  /** The pictures folder `from` becomes `to` (pictures folders), unless `to` is there already (then each stays where it is). */
+  private async movePictures(from: string, to: string): Promise<boolean> {
     const { vault, fileManager } = this.deps.app;
-    const pictures = vault.getFolderByPath(boxImagesFolder(from));
-    const target = boxImagesFolder(to);
-    if (!pictures || vault.getAbstractFileByPath(target)) return;
+    const pictures = vault.getFolderByPath(from);
+    if (!pictures || from === to || to.startsWith(`${from}/`) || vault.getAbstractFileByPath(to)) return false;
     try {
-      await ensureFolders(vault, to);
-      await fileManager.renameFile(pictures, target);
+      const parent = to.includes('/') ? to.slice(0, to.lastIndexOf('/')) : '';
+      if (parent) await ensureFolders(vault, parent);
+      await fileManager.renameFile(pictures, to);
       this.pictures.moved(from, to);
+      return true;
     } catch (e) {
       console.warn('marknest: could not move the box pictures', e);
+      return false;
     }
   }
 

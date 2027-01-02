@@ -505,7 +505,7 @@ describe('box pictures in the vault', () => {
     const moved = 'Reading/Marknest images/Paper/p2-img00000.png';
     await app.fileManager.renameFile(app.vault.getFolderByPath('Marknest/Marknest images')!, 'Reading/Marknest images');
     const there = make({ folder: () => 'Reading' });
-    there.moved('Marknest', 'Reading');
+    there.moved('Marknest/Marknest images', 'Reading/Marknest images');
     expect(record().images['img00000-1111'].path).toBe(moved);
     expect((await there.ensure(both([box()]), 'Paper')).images.get('img00000-1111')!.path).toBe(moved);
     clock += 1000;

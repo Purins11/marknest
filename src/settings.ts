@@ -2,7 +2,7 @@
 // https://github.com/bilskyi/obsidian-readside). Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 import { Notice, PluginSettingTab, SecretComponent, Setting, type App, type Plugin } from 'obsidian';
 import type { FolderMoved } from './books/feature';
-import { BOOK_KEYS, bookFolderError, movedMessage, normalizeFolder, noteFolderError, readBookSettings, type BookSettings } from './books/settings';
+import { BOOK_KEYS, bookFolderError, defaultPicturesFolder, movedMessage, normalizeFolder, noteFolderError, picturesFolderError, readBookSettings, type BookSettings } from './books/settings';
 import { isLanguage, languages } from './translate/languages';
 
 export interface MarknestSettings extends BookSettings {
@@ -62,6 +62,7 @@ export function settingsData(s: MarknestSettings, other: Record<string, unknown>
     copyBoxImageOnDraw: s.copyBoxImageOnDraw,
     bookNotesEnabled: s.bookNotesEnabled,
     bookNotesFolder: s.bookNotesFolder,
+    boxImagesFolder: s.boxImagesFolder,
   };
 }
 
@@ -89,6 +90,11 @@ export interface BooksSettingHost {
   setNotesEnabled(on: boolean): Promise<void>;
   /** The book notes folder is `folder` (normalised) from now on, saved; the notes move there now. Throws when it can't be used. */
   moveNotes(folder: string): Promise<{ moved: number; stayed: number }>;
+  /**
+   * The box pictures' folder is `folder` (normalised; '' for the book notes folder's) from now on, saved; the pictures
+   * move there now, unless that folder is there already. Throws when it can't be used.
+   */
+  movePictures(folder: string): Promise<{ from: string; to: string; moved: boolean }>;
 }
 
 export const BOOKS_DESC =
@@ -110,6 +116,17 @@ export const NOTES_DESC =
   'Off, no book note is written or changed.';
 export const NOTES_FOLDER_DESC =
   'The vault folder of the book notes. Move takes the notes there now; a note whose name is taken there stays where it is.';
+
+export const PICTURES_FOLDER_DESC =
+  'The vault folder of the pictures of PDF boxes in the book notes. Empty: Marknest images in the book notes folder. ' +
+  'Move takes the pictures there now, unless that folder is there already; links to them follow.';
+
+/** The Notice after the box pictures' folder changed. */
+export function picturesMovedMessage(m: { from: string; to: string; moved: boolean }, hadPictures: boolean): string {
+  if (m.moved) return `Marknest keeps the box images in ${m.to} now, and moved them there.`;
+  if (!hadPictures || m.from === m.to) return `Marknest keeps the box images in ${m.to} now.`;
+  return `Marknest keeps the box images in ${m.to} now. The images already made stay in ${m.from}: ${m.to} is there already.`;
+}
 
 /** The Notice after the book notes moved. */
 export function notesMovedMessage(m: { moved: number; stayed: number }, from: string, to: string): string {
@@ -274,6 +291,38 @@ export class MarknestSettingTab extends PluginSettingTab {
             new Notice(notesMovedMessage(await this.books.moveNotes(to), from, to), 0);
           } catch (e) {
             new Notice(`Marknest couldn’t move every book note to ${to}: ${String(e)} What didn’t move stays in ${from}.`, 0);
+          }
+          this.display();
+        }),
+      );
+    let typedPictures = s.boxImagesFolder;
+    new Setting(containerEl)
+      .setName('Box images folder')
+      .setDesc(PICTURES_FOLDER_DESC)
+      .addText((t) =>
+        t
+          .setPlaceholder(defaultPicturesFolder(s.bookNotesFolder))
+          .setValue(s.boxImagesFolder)
+          .onChange((v) => {
+            typedPictures = v;
+          }),
+      )
+      .addButton((b) =>
+        b.setButtonText('Move').onClick(async () => {
+          const to = normalizeFolder(typedPictures);
+          if (to === s.boxImagesFolder) return;
+          const error = picturesFolderError(to, this.app.vault.configDir, s.bookDataFolder);
+          if (error) {
+            new Notice(error, 0);
+            return;
+          }
+          const before = s.boxImagesFolder || defaultPicturesFolder(s.bookNotesFolder);
+          const hadPictures = !!this.app.vault.getFolderByPath(before);
+          b.setDisabled(true);
+          try {
+            new Notice(picturesMovedMessage(await this.books.movePictures(to), hadPictures), 0);
+          } catch (e) {
+            new Notice(`Marknest couldn’t move the box images to ${to || defaultPicturesFolder(s.bookNotesFolder)}: ${String(e)} They stay in ${before}.`, 0);
           }
           this.display();
         }),

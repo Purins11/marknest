@@ -1,5 +1,5 @@
 // The book settings: the books on or off, the vault folder of their data, whether PDFs open in Marknest, whether a box's
-// picture is copied as it is drawn, and the book notes on or off and their folder. normalizeFolder, the folder
+// picture is copied as it is drawn, the book notes on or off and their folder, and the folder of the boxes' pictures. normalizeFolder, the folder
 // rules and the message after a move follow the Readside fork's obsidian/src/settings.ts at commit 51f9634
 // (Readside: https://github.com/bilskyi/obsidian-readside).
 // Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
@@ -19,6 +19,8 @@ export interface BookSettings {
   bookNotesEnabled: boolean;
   /** The vault folder of the book notes. */
   bookNotesFolder: string;
+  /** The vault folder of the PDF boxes' pictures (Marknest); '' for `Marknest images` in the book notes folder. */
+  boxImagesFolder: string;
 }
 
 export const BOOK_DEFAULTS: Readonly<BookSettings> = {
@@ -28,6 +30,7 @@ export const BOOK_DEFAULTS: Readonly<BookSettings> = {
   copyBoxImageOnDraw: false,
   bookNotesEnabled: true,
   bookNotesFolder: BOOK_FOLDER.notes,
+  boxImagesFolder: '',
 };
 
 /** The settings' names in data.json. */
@@ -38,6 +41,7 @@ export const BOOK_KEYS: readonly string[] = [
   BOOK_SETTING.copyBoxImage,
   BOOK_SETTING.notesEnabled,
   BOOK_SETTING.notesFolder,
+  BOOK_SETTING.picturesFolder,
 ];
 
 /** A folder as typed, made a vault path: `/` between parts, no empty, `.` or `..` part, no slash at either end. */
@@ -63,6 +67,7 @@ export function readBookSettings(raw: Record<string, unknown>): BookSettings {
     copyBoxImageOnDraw: raw[BOOK_SETTING.copyBoxImage] === true,
     bookNotesEnabled: raw[BOOK_SETTING.notesEnabled] !== false,
     bookNotesFolder: folderOr(raw[BOOK_SETTING.notesFolder], BOOK_DEFAULTS.bookNotesFolder),
+    boxImagesFolder: typeof raw[BOOK_SETTING.picturesFolder] === 'string' ? normalizeFolder(raw[BOOK_SETTING.picturesFolder] as string) : '',
   };
 }
 
@@ -95,6 +100,24 @@ export function noteFolderError(folder: string, configDir: string, dataFolder: s
   if (folder.split('/').some((s) => s.startsWith('.'))) return 'The book notes folder can’t be in a folder whose name starts with a dot: Obsidian Sync skips it.';
   if (dataFolder && (inside(folder, dataFolder) || inside(dataFolder, folder))) {
     return `The book notes folder and the book data folder (${dataFolder}) can’t be one inside the other.`;
+  }
+  return null;
+}
+
+/** The pictures folder of the book notes folder `notesFolder` when none is chosen: its `Marknest images`. */
+export const defaultPicturesFolder = (notesFolder: string): string => [notesFolder, BOOK_FOLDER.pictures].filter(Boolean).join('/');
+
+/**
+ * Why a (normalised) folder for the boxes' pictures can't be used, or null; '' (the default, in the book notes
+ * folder) always can. Sync must carry it, and the book data folder holds data only.
+ */
+export function picturesFolderError(folder: string, configDir: string, dataFolder: string): string | null {
+  if (!folder) return null;
+  const config = normalizeFolder(configDir);
+  if (config && inside(folder, config)) return `The box images folder can’t be inside Obsidian’s config folder (${config}).`;
+  if (folder.split('/').some((s) => s.startsWith('.'))) return 'The box images folder can’t be in a folder whose name starts with a dot: Obsidian Sync skips it.';
+  if (dataFolder && (inside(folder, dataFolder) || inside(dataFolder, folder))) {
+    return `The box images folder and the book data folder (${dataFolder}) can’t be one inside the other.`;
   }
   return null;
 }

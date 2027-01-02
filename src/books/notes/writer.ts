@@ -4,7 +4,8 @@
 // Changed for Marknest: no record per device (mirrors.json). Each note carries its book's id and the fingerprint of what
 // Marknest wrote, in a hidden mark at its end, so every device (Obsidian Sync) tells the book's note, and whether it was
 // edited, from the note itself. A note without the book's mark is never taken over; a change synced from another device
-// never copies an edited note away (that device does). Notes move with their folder; Marknest's names and messages.
+// never copies an edited note away (that device does). Notes move with their folder; Marknest's names and messages. A
+// note untouched since Marknest wrote it stays Marknest's when a move of its pictures rewrites its links (linksMoving).
 import type { App, TFile } from 'obsidian';
 import type { Book } from '../model/types';
 import { PROPERTY } from '../../names';
@@ -49,6 +50,17 @@ export function stableText(content: string): string {
     .filter((line) => !MARK.test(line.trimEnd()))
     .join('\n')
     .replace(/\s+$/, '');
+}
+
+/** `content` with its last mark made the book's with `hash` (Marknest). */
+function remarked(content: string, bookId: string, hash: string): string {
+  const lines = content.split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!MARK.test(lines[i].trimEnd())) continue;
+    lines[i] = markLine(bookId, hash) + (lines[i].endsWith('\r') ? '\r' : '');
+    break;
+  }
+  return lines.join('\n');
 }
 
 /** The fingerprint of a note (stableText), as its mark carries it. */
@@ -171,6 +183,35 @@ export class NoteWriter {
       this.found.clear();
       this.stale = true;
       return { moved, stayed };
+    });
+  }
+
+  /**
+   * Runs `move` (of files the notes in `folder` link to: their box pictures), one at a time with the writes. Obsidian
+   * rewrites the links in the notes it moves; a note untouched since Marknest wrote it gets its mark taken again from
+   * what it is now, so it stays Marknest's and its next write keeps no "(edited …)" copy. An edited note is left as it is.
+   */
+  linksMoving<T>(folder: string, move: () => Promise<T>): Promise<T> {
+    return this.queued(async () => {
+      const { vault } = this.deps.app;
+      const untouched: { file: TFile; bookId: string }[] = [];
+      for (const file of this.notesIn(normalizeFolder(folder))) {
+        const disk = await vault.read(file);
+        const mark = marksIn(disk).at(-1);
+        if (mark && mark.hash === (await noteHash(disk))) untouched.push({ file, bookId: mark.bookId });
+      }
+      const result = await move();
+      for (const { file, bookId } of untouched) {
+        try {
+          const disk = await vault.read(file);
+          const hash = await noteHash(disk);
+          if (marksIn(disk).at(-1)?.hash === hash) continue;
+          await vault.process(file, (now) => (now === disk ? remarked(now, bookId, hash) : now));
+        } catch (e) {
+          console.warn(`marknest: could not keep ${file.path} as Marknest's after its pictures moved`, e);
+        }
+      }
+      return result;
     });
   }
 

@@ -3,7 +3,7 @@
 // https://github.com/bilskyi/obsidian-readside. Copyright (c) 2026 bilskyi. MIT License; see LICENSE.
 import { describe, expect, it } from 'vitest';
 import { recoveryMessage } from '../../src/books/recoveryNotice';
-import { BOOK_DEFAULTS, bookFolderError, movedMessage, normalizeFolder, noteFolderError, readBookSettings } from '../../src/books/settings';
+import { BOOK_DEFAULTS, bookFolderError, defaultPicturesFolder, movedMessage, normalizeFolder, noteFolderError, picturesFolderError, readBookSettings } from '../../src/books/settings';
 import { BOOK_FOLDER } from '../../src/names';
 
 describe('the book settings', () => {
@@ -15,6 +15,7 @@ describe('the book settings', () => {
       copyBoxImageOnDraw: false,
       bookNotesEnabled: true,
       bookNotesFolder: 'Marknest',
+      boxImagesFolder: '',
     });
     expect(readBookSettings({})).toEqual(BOOK_DEFAULTS);
   });
@@ -28,11 +29,14 @@ describe('the book settings', () => {
         copyBoxImageOnDraw: true,
         bookNotesEnabled: false,
         bookNotesFolder: '03 notebook//Books/',
+        boxImagesFolder: ' 05 assets//box images/ ',
       }),
     ).toEqual({
       booksEnabled: true, bookDataFolder: '99 system/Books data', openPdfsInMarknest: true, copyBoxImageOnDraw: true,
-      bookNotesEnabled: false, bookNotesFolder: '03 notebook/Books',
+      bookNotesEnabled: false, bookNotesFolder: '03 notebook/Books', boxImagesFolder: '05 assets/box images',
     });
+    // No box images folder of their own: the book notes folder's.
+    for (const folder of ['', '/', 7, null]) expect(readBookSettings({ boxImagesFolder: folder }).boxImagesFolder).toBe('');
     // Book notes are off only when data.json says false.
     expect(readBookSettings({ bookNotesEnabled: 'no' }).bookNotesEnabled).toBe(true);
     for (const folder of ['', '/', 7]) expect(readBookSettings({ bookNotesFolder: folder }).bookNotesFolder).toBe(BOOK_FOLDER.notes);
@@ -64,6 +68,22 @@ describe('bookFolderError', () => {
     expect(bookFolderError('Marknest', '.obsidian')).toMatch('one inside the other');
     expect(bookFolderError('Marknest/data', '.obsidian')).toMatch('one inside the other');
     expect(bookFolderError('03 notebook', '.obsidian', '03 notebook/Marknest')).toMatch('one inside the other');
+  });
+});
+
+describe('picturesFolderError', () => {
+  it('accepts none (the book notes folder’s) and ordinary vault folders, the book notes folder’s own included', () => {
+    expect(defaultPicturesFolder('Marknest')).toBe('Marknest/Marknest images');
+    expect(picturesFolderError('', '.obsidian', 'Marknest data')).toBeNull();
+    expect(picturesFolderError('05 assets/box images', '.obsidian', 'Marknest data')).toBeNull();
+    expect(picturesFolderError('Marknest/Marknest images', '.obsidian', 'Marknest data')).toBeNull();
+  });
+
+  it('refuses the config folder, dot folders, and the data folder either way round', () => {
+    expect(picturesFolderError('.obsidian/images', '.obsidian', 'Marknest data')).toMatch('config folder');
+    expect(picturesFolderError('assets/.images', '.obsidian', 'Marknest data')).toMatch('starts with a dot');
+    expect(picturesFolderError('Marknest data/images', '.obsidian', 'Marknest data')).toMatch('one inside the other');
+    expect(picturesFolderError('99 system', '.obsidian', '99 system/Marknest data')).toMatch('one inside the other');
   });
 });
 

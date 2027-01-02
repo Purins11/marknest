@@ -1,6 +1,6 @@
 // Marknest's own: the box pictures of the book notes on Marknest's test plugin (plugin.ts): made once and embedded,
 // shown in the reader's list, another device's waited for and used, tidied on their own once their grace period is
-// over, moved with the notes folder, none while book notes are off. The drawing is stood in for (renderBoxes).
+// over, moved with the notes folder or to a folder of their own, none while book notes are off. The drawing is stood in for (renderBoxes).
 import { screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -171,6 +171,93 @@ describe('box pictures in the book notes', () => {
     const moved = () => app.vault.getFileByPath('Reading/Walden.md');
     await waitFor(async () => expect(moved() && (await app.vault.read(moved()!))).toContain(`> ![[${pictureOf(a, 'Reading')}|417]]`));
     expect(drawn).toHaveBeenCalledTimes(1);
+  });
+
+  // Marknest: a folder of their own for the pictures (Settings → Box images folder).
+  const OWN = '05 assets/box images';
+  const ownPicture = (a: Pick<Annotation, 'id'>) => `${OWN}/Walden/p1-${a.id.slice(0, 8)}.png`;
+  const later = (p: BooksPlugin) => backend().createAnnotation({ bookId: idOf(p), location: pdfLocation({ page: 2, start: 0, end: 5 }), quote: 'Later', color: 'green' });
+  /** Obsidian's renameFile also rewrites the links to what it moves, in every note. */
+  const rewritingLinks = () => {
+    const rename = app.fileManager.renameFile.bind(app.fileManager);
+    vi.spyOn(app.fileManager, 'renameFile').mockImplementation(async (file, to) => {
+      const from = file.path;
+      await rename(file, to);
+      for (const md of app.vault.getMarkdownFiles()) {
+        const text = await app.vault.read(md);
+        if (text.includes(`${from}/`)) await app.vault.modify(md, text.split(`${from}/`).join(`${to}/`));
+      }
+    });
+  };
+
+  it('a folder of their own: the pictures move there now and are used there, never drawn again, the note kept Marknest’s', async () => {
+    const p = await setup();
+    const a = await box(p);
+    await waitFor(async () => expect(await noteText()).toContain(pictureOf(a)));
+    rewritingLinks();
+    p.settings.boxImagesFolder = OWN;
+    expect(await notes(p).movePicturesFolder('Marknest/Marknest images', OWN)).toBe(true);
+    expect(app.vault.getFileByPath(ownPicture(a))).not.toBeNull();
+    expect(app.vault.getFileByPath(pictureOf(a))).toBeNull();
+    expect(await noteText()).toContain(`> ![[${ownPicture(a)}|417]]`);
+    // A new box's picture is made there; the note is written again, with no "(edited …)" copy of it.
+    const b = await backend().createAnnotation({ bookId: idOf(p), location: pdfLocation({ page: 1, start: 9, end: 12, y: 0.5, box: { x: 0.1, y: 0.5, w: 0.5, h: 0.2 } }), quote: 'Two', color: 'green' });
+    await waitFor(async () => expect(await noteText()).toContain(ownPicture(b)));
+    expect(await noteText()).toContain(ownPicture(a));
+    expect(drawn).toHaveBeenCalledTimes(2);
+    expect(app.vault.getMarkdownFiles().map((f) => f.path).filter((x) => x.includes('(edited'))).toEqual([]);
+  });
+
+  it('a folder of their own, the links not updated by Obsidian (“Don’t update”): the note is written again with them there', async () => {
+    const p = await setup();
+    const a = await box(p);
+    await waitFor(async () => expect(await noteText()).toContain(pictureOf(a)));
+    p.settings.boxImagesFolder = OWN;
+    expect(await notes(p).movePicturesFolder('Marknest/Marknest images', OWN)).toBe(true);
+    await waitFor(async () => expect(await noteText()).toContain(`> ![[${ownPicture(a)}|417]]`));
+    expect(await noteText()).not.toContain(pictureOf(a));
+    expect(drawn).toHaveBeenCalledTimes(1);
+    expect(app.vault.getMarkdownFiles().map((f) => f.path).filter((x) => x.includes('(edited'))).toEqual([]);
+  });
+
+  it('a folder of their own that is there already: the pictures stay where they are', async () => {
+    const p = await setup();
+    const a = await box(p);
+    await waitFor(async () => expect(await noteText()).toContain(pictureOf(a)));
+    await app.vault.createFolder('05 assets');
+    await app.vault.createFolder(OWN);
+    p.settings.boxImagesFolder = OWN;
+    expect(await notes(p).movePicturesFolder('Marknest/Marknest images', OWN)).toBe(false);
+    expect(app.vault.getFileByPath(pictureOf(a))).not.toBeNull();
+  });
+
+  it('with a folder of their own, the notes folder moves without them', async () => {
+    const p = await setup();
+    const a = await box(p);
+    await waitFor(async () => expect(await noteText()).toContain(pictureOf(a)));
+    p.settings.boxImagesFolder = OWN;
+    await notes(p).movePicturesFolder('Marknest/Marknest images', OWN);
+    p.settings.bookNotesFolder = 'Reading';
+    await notes(p).moveFolder('Marknest', 'Reading');
+    expect(app.vault.getFileByPath(ownPicture(a))).not.toBeNull();
+    expect(app.vault.getFolderByPath('Reading/Marknest images')).toBeNull();
+    await later(p);
+    const moved = () => app.vault.getFileByPath('Reading/Walden.md');
+    await waitFor(async () => expect(moved() && (await app.vault.read(moved()!))).toContain(`> ![[${ownPicture(a)}|417]]`));
+    expect(drawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('the notes folder moved, Obsidian rewriting the links: the note stays Marknest’s, with no "(edited …)" copy', async () => {
+    const p = await setup();
+    const a = await box(p);
+    await waitFor(async () => expect(await noteText()).toContain(pictureOf(a)));
+    rewritingLinks();
+    p.settings.bookNotesFolder = 'Reading';
+    await notes(p).moveFolder('Marknest', 'Reading');
+    await later(p);
+    const moved = () => app.vault.getFileByPath('Reading/Walden.md');
+    await waitFor(async () => expect(moved() && (await app.vault.read(moved()!))).toContain('Later'));
+    expect(app.vault.getMarkdownFiles().map((f) => f.path).filter((x) => x.includes('(edited'))).toEqual([]);
   });
 
   it('book notes off: no picture is made', async () => {

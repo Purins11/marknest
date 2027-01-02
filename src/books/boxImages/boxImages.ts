@@ -6,7 +6,7 @@
 // again; the width a note shows it at comes from its pixels, the same on every device; only this device's own pictures
 // are on record, in this vault's storage on this device (never synced), and only those are ever tidied; a box whose
 // picture is not here yet can be left undrawn (draw: false), for the device that made the box; and tidying says when it
-// should look again; type assertions TypeScript does not need are gone.
+// should look again; type assertions TypeScript does not need are gone; the pictures folder can be one of its own (a setting).
 import { TFile, type App, type Vault } from 'obsidian';
 import { BOOK_FOLDER, STORAGE } from '../../names';
 import { boxShownAs } from '../lib/boxes';
@@ -50,8 +50,10 @@ export interface BoxImageStorage {
 
 export interface BoxImagesDeps {
   app: App;
-  /** The book notes folder in use: the pictures are in its `Marknest images`. */
+  /** The book notes folder in use: the pictures are in its `Marknest images`, unless picturesFolder says otherwise. */
   folder: () => string;
+  /** The pictures folder in use, when it is not the notes folder's `Marknest images` (Marknest). */
+  picturesFolder?: () => string;
   /** The book file as it is on disk now, or null when there is none. */
   readBookFile: (bookId: string) => Promise<string | null>;
   /** The book file's modification time on disk (ms), or null. */
@@ -104,7 +106,7 @@ function cropOf(a: Pick<Annotation, 'id' | 'location'> & { boxAs?: unknown }): B
 
 /**
  * The pictures of PDF boxes: made in the vault for the book notes, and tidied away only when Marknest is sure
- * nobody needs them. A box's picture is the file of its name (boxImageName) under `Marknest images`, in the
+ * nobody needs them. A box's picture is the file of its name (boxImageName) under the pictures folder (`Marknest images`, unless one is chosen), in the
  * note's own folder there if it has one, made by this device or another. A picture goes only when all of these
  * hold: this device made it (its record); its bytes are unchanged; its box has been gone (or switched to text)
  * for BOX_IMAGE_GRACE_MS, seen so twice, both in the book as Marknest has it and in the book file on disk, which
@@ -147,7 +149,7 @@ export class BoxImages {
     return this.deps.isClosed?.() ?? false;
   }
   private root(): string {
-    return boxImagesFolder(this.deps.folder());
+    return this.deps.picturesFolder?.() ?? boxImagesFolder(this.deps.folder());
   }
 
   /** What the store repaired on load: those books (all of them, for a rebuilt index) are never tidied this session. */
@@ -285,7 +287,7 @@ export class BoxImages {
 
   /**
    * Every image box's picture, by box id, for the note `noteName`: the ones already in the vault, and (with
-   * `draw`) the missing ones drawn from the PDF, saved in `<notes folder>/Marknest images/<note name>/` and
+   * `draw`) the missing ones drawn from the PDF, saved in `<pictures folder>/<note name>/` and
    * recorded as this device's. `missing`: how many image boxes are left without one (not drawn, or the PDF
    * unreadable: tried again next time).
    */
@@ -358,16 +360,16 @@ export class BoxImages {
   }
 
   /**
-   * The pictures folder moved with the book notes, from the notes folder `from` to `to`: this device's record
-   * follows it.
+   * The pictures folder moved (with the book notes, or to a folder of its own), from `from` to `to` (pictures
+   * folders): this device's record follows it.
    */
   moved(from: string, to: string): void {
     const records = this.load();
-    const old = `${boxImagesFolder(from)}/`;
+    const old = `${from}/`;
     let dirty = false;
     for (const rec of Object.values(records)) {
       if (!rec.path.startsWith(old)) continue;
-      rec.path = `${boxImagesFolder(to)}/${rec.path.slice(old.length)}`;
+      rec.path = `${to}/${rec.path.slice(old.length)}`;
       dirty = true;
     }
     this.index = null;

@@ -4,7 +4,7 @@ import { BookFeature } from './books/feature';
 import { useVaultStorage } from './books/lib/deviceStorage';
 import { afterPreviousInstance, BookReader } from './books/reader';
 import { BookShelf } from './books/shelf/bookShelf';
-import { noteFolderError, readBookSettings } from './books/settings';
+import { defaultPicturesFolder, noteFolderError, picturesFolderError, readBookSettings } from './books/settings';
 import { BOOK_FOLDER, COMMAND } from './names';
 import { NOTEBOOK_BUTTON, showNotebookCount } from './notebook/headerButton';
 import { NotebookHub } from './notebook/hub';
@@ -113,6 +113,16 @@ export default class MarknestPlugin extends Plugin {
       await this.saveSettings();
       return (await this.reader.notes?.moveFolder(from, folder)) ?? { moved: 0, stayed: 0 };
     },
+    movePictures: async (folder) => {
+      const from = this.picturesFolder();
+      const error = picturesFolderError(folder, this.app.vault.configDir, this.settings.bookDataFolder);
+      if (error) throw new Error(error);
+      // Saved first, as the notes folder is: from now on every picture is made and looked for there.
+      this.settings.boxImagesFolder = folder;
+      await this.saveSettings();
+      const to = this.picturesFolder();
+      return { from, to, moved: (await this.reader.notes?.movePicturesFolder(from, to)) ?? false };
+    },
   };
   private host: SessionHost = {
     openThought: (path, id, draft) => this.openThought(path, id, draft),
@@ -160,7 +170,7 @@ export default class MarknestPlugin extends Plugin {
       openPdfs: () => this.settings.openPdfsInMarknest,
       copyBoxOnDraw: () => this.settings.copyBoxImageOnDraw,
       translate: () => this.bookTranslation,
-      notes: { enabled: () => this.settings.bookNotesEnabled, folder: () => this.notesFolder() },
+      notes: { enabled: () => this.settings.bookNotesEnabled, folder: () => this.notesFolder(), picturesFolder: () => this.picturesFolder() },
     });
     this.reader.load();
     // After the reader: it releases the books' views first when the books stop.
@@ -308,6 +318,7 @@ export default class MarknestPlugin extends Plugin {
     s.copyBoxImageOnDraw = next.copyBoxImageOnDraw;
     s.bookNotesEnabled = next.bookNotesEnabled;
     s.bookNotesFolder = next.bookNotesFolder;
+    s.boxImagesFolder = next.boxImagesFolder;
     if (next.openPdfsInMarknest !== s.openPdfsInMarknest) {
       s.openPdfsInMarknest = next.openPdfsInMarknest;
       this.reader.applyPdfClaim();
@@ -414,6 +425,16 @@ export default class MarknestPlugin extends Plugin {
     return BOOK_FOLDER.notes;
   }
   private warnedNotesFolder = false;
+
+  /** The box pictures' folder: the setting, or the notes folder's `Marknest images` when none is chosen or it can't be used. */
+  private picturesFolder(): string {
+    const folder = this.settings.boxImagesFolder;
+    if (folder && !picturesFolderError(folder, this.app.vault.configDir, this.settings.bookDataFolder)) return folder;
+    if (folder && !this.warnedPicturesFolder) console.warn(`marknest: the box images folder ${folder} can't be used; the pictures go to the book notes folder`);
+    if (folder) this.warnedPicturesFolder = true;
+    return defaultPicturesFolder(this.notesFolder());
+  }
+  private warnedPicturesFolder = false;
 
   private async saveSettings(): Promise<void> {
     await this.saveData(settingsData(this.settings, this.otherData));

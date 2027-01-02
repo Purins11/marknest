@@ -91,6 +91,8 @@ export const BOOK_SETTING = {
   notesEnabled: 'bookNotesEnabled',
   /** The vault folder of the book notes. */
   notesFolder: 'bookNotesFolder',
+  /** The vault folder of the PDF boxes' pictures; empty, the default: `Marknest images` in the book notes folder. */
+  picturesFolder: 'boxImagesFolder',
 } as const;
 
 /**

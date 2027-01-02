@@ -7,7 +7,7 @@ import type { ImportAdapter } from '../../src/books/importReadside';
 import { afterPreviousInstance, BookReader } from '../../src/books/reader';
 import { BookShelf } from '../../src/books/shelf/bookShelf';
 import type { CoverManager } from '../../src/books/covers/covers';
-import { readBookSettings, type BookSettings } from '../../src/books/settings';
+import { defaultPicturesFolder, readBookSettings, type BookSettings } from '../../src/books/settings';
 import type { BookStore } from '../../src/books/store/bookStore';
 import type { MoveAdapter } from '../../src/books/store/booksFolder';
 import type { TranslateHost } from '../../src/books/translate/types';
@@ -63,7 +63,11 @@ export class BooksPlugin extends Plugin {
       openPdfs: () => this.settings.openPdfsInMarknest,
       copyBoxOnDraw: () => this.settings.copyBoxImageOnDraw,
       translate: () => this.translation,
-      notes: { enabled: () => this.settings.bookNotesEnabled, folder: () => this.settings.bookNotesFolder },
+      notes: {
+        enabled: () => this.settings.bookNotesEnabled,
+        folder: () => this.settings.bookNotesFolder,
+        picturesFolder: () => this.settings.boxImagesFolder || defaultPicturesFolder(this.settings.bookNotesFolder),
+      },
     });
     this.reader.load();
     this.shelf = new BookShelf(this, this.books, this.reader);
